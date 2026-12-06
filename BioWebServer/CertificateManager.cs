@@ -76,18 +76,18 @@ namespace BioWebServer
                         var cert = TryLoadValid(folder);
                         if (cert != null)
                         {
-                            log("Created TLS certificate (valid until " + cert.NotAfter.ToShortDateString() + ")");
+                            log(L.T("CertCreated", cert.NotAfter.ToShortDateString()));
                             EnsureRootTrusted(cert, folder, log);
                             return cert;
                         }
                     }
                 }
-                log("Could not store the TLS certificate");
+                log(L.T("CertStoreFail"));
                 return null;
             }
             catch (Exception ex)
             {
-                log("TLS certificate error: " + ex.Message);
+                log(L.T("CertError", ex.Message));
                 return null;
             }
         }
@@ -250,7 +250,7 @@ namespace BioWebServer
             catch (Exception ex)
             {
                 if (log != null)
-                    log("Cannot write certificate to " + folder + ": " + ex.Message);
+                    log(L.T("CertWriteFail", folder, ex.Message));
                 return false;
             }
         }
@@ -281,7 +281,7 @@ namespace BioWebServer
             string cerPath = Path.Combine(folder, RootFileName);
             if (!File.Exists(cerPath))
             {
-                log("TLS root certificate file missing; browsers will not trust wss://");
+                log(L.T("CertRootMissing"));
                 return;
             }
 
@@ -290,7 +290,7 @@ namespace BioWebServer
                 try
                 {
                     InstallRoot(root, StoreLocation.LocalMachine);
-                    log("Installed TLS root certificate (machine)");
+                    log(L.T("CertRootMachine"));
                     return;
                 }
                 catch (CryptographicException)
@@ -302,11 +302,11 @@ namespace BioWebServer
                 {
                     // Windows asks the user to confirm adding a root to the current user's store.
                     InstallRoot(root, StoreLocation.CurrentUser);
-                    log("Installed TLS root certificate (current user)");
+                    log(L.T("CertRootUser"));
                 }
                 catch (CryptographicException ex)
                 {
-                    log("TLS root certificate not trusted (" + ex.Message + "); run the installer or BioWebServer.exe /generatecert as administrator");
+                    log(L.T("CertRootNotTrusted", ex.Message));
                 }
             }
         }

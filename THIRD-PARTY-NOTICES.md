@@ -38,6 +38,12 @@ Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
 |---|---|
 | jQuery 1.3.2, 1.12.3, 2.2.3 | MIT — https://jquery.org/license/ |
 
+## Installer flags (`flag-*.bmp`)
+
+| Component | License |
+|---|---|
+| Flag images converted from flag-icons (flag-icon-css) | MIT — https://github.com/lipis/flag-icons |
+
 ## Not included in the repository
 
 | Component | Notes |

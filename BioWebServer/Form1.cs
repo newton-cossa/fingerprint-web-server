@@ -75,6 +75,7 @@ namespace BioWebServer
 
             tp = new byte[256];
 
+            BuildUi();
             ApplyBrandingIcon();
             label1.Text = Branding.FooterText;
         }
@@ -113,7 +114,15 @@ namespace BioWebServer
 
         private void AppendStatus(String txt)
         {
-            this.textBox1.AppendText(txt+"\n");
+            if (this.InvokeRequired)
+            {
+                this.BeginInvoke(new Action<string>(AppendStatus), txt);
+                return;
+            }
+            // One timestamped line per message (a TextBox needs \r\n to break lines).
+            if (this.textBox1.TextLength > 200000)
+                this.textBox1.Text = this.textBox1.Text.Substring(100000);
+            this.textBox1.AppendText(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + txt + "\r\n");
         }
 
         private void Form1_Load(object sender, EventArgs e)
@@ -125,13 +134,14 @@ namespace BioWebServer
             mFPMMatchBuffer = new FPMMatchBuffer();
 
             StartWebSocketServer();
+            mReaderPresent = IsReaderPresent();
             //this.notifyIcon1.ShowBalloonTip(1000,"Fingerprint Web Server","Runing",ToolTipIcon.Info);
 
             if(fpengine.OpenDevice(0, 0, 0) == 1)
             {
                 if (fpengine.LinkDevice() == 1)
                 {
-                    AppendStatus("Fingerprint Device Ready!");
+                    AppendStatus(L.T("LogDeviceReady"));
                     //fpengine.EnrolFpChar();
                     //timer1.Enabled = true;
                     IsOpen = true;
@@ -140,14 +150,14 @@ namespace BioWebServer
                 }
                 else
                 {
-                    AppendStatus("Link Device Fail!");
+                    AppendStatus(L.T("LogLinkFail"));
                 }
             }else
             {
-                AppendStatus("Open Device Fail!");
+                AppendStatus(L.T("LogOpenFail"));
             }
 
-            AppendStatus("Fingerprint Server Ready!");            
+            AppendStatus(L.T("LogServerReady"));            
             timer2.Enabled = true;
 
             //AppendStatus(Application.ExecutablePath);
@@ -212,23 +222,23 @@ namespace BioWebServer
             {
                 if (!Setup())
                 {
-                    AppendStatus("WebSocket Server Setup Fail!");
+                    AppendStatus(L.T("LogWsSetupFail"));
                     return;
                 }
                 if (!mWebSocketServer.Start())
                 {
-                    AppendStatus("WebSocket Server Start Fail! (port " + WebSocketPort + " in use?)");
+                    AppendStatus(L.T("LogWsStartFail", WebSocketPort));
                     return;
                 }
-                AppendStatus("WebSocket Server Listening on ws://127.0.0.1:" + WebSocketPort + "/fps");
+                AppendStatus(L.T("LogWsListening", "ws://127.0.0.1:" + WebSocketPort + "/fps"));
                 StartSecureWebSocket();
                 AppendStatus(mOriginPolicy.AllowsAny
-                    ? "Allowed web origins: any (no restriction)"
-                    : "Allowed web origins: " + String.Join(" ", mOriginPolicy.Raw));
+                    ? L.T("LogOriginsAny")
+                    : L.T("LogOriginsList", String.Join(" ", mOriginPolicy.Raw)));
             }
             catch (Exception ex)
             {
-                AppendStatus("WebSocket Server Error: " + ex.Message);
+                AppendStatus(L.T("LogWsError", ex.Message));
             }
         }
 
@@ -238,7 +248,7 @@ namespace BioWebServer
             mCertificate = CertificateManager.GetServerCertificate(AppendStatus);
             if (mCertificate == null)
             {
-                AppendStatus("Secure WebSocket (wss) disabled: no TLS certificate");
+                AppendStatus(L.T("LogWssNoCert"));
                 return;
             }
 
@@ -250,11 +260,11 @@ namespace BioWebServer
             if (forwarder.Start())
             {
                 mTlsForwarder = forwarder;
-                AppendStatus("Secure WebSocket Listening on wss://localhost:" + SecureWebSocketPort + "/fps");
+                AppendStatus(L.T("LogWssListening", "wss://localhost:" + SecureWebSocketPort + "/fps"));
             }
             else
             {
-                AppendStatus("Secure WebSocket (wss) disabled: port " + SecureWebSocketPort + " in use?");
+                AppendStatus(L.T("LogWssPortInUse", SecureWebSocketPort));
             }
         }
 
@@ -379,7 +389,7 @@ namespace BioWebServer
             {
                 string origin = session.Origin;
                 Console.WriteLine("Rejected connection from origin " + origin);
-                BeginInvoke(new Action(() => AppendStatus("Rejected connection from " + origin)));
+                AppendStatus(L.T("LogRejected", origin));
                 session.CloseWithHandshake(1008, "Origin not allowed"); // 1008 = policy violation
                 return;
             }
@@ -567,8 +577,7 @@ namespace BioWebServer
 
         private void exitToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            isclose = true;
-            this.Close();
+            ExitApp(sender, e); // asks for confirmation
             //Application.Exit();
         }
 
@@ -743,28 +752,27 @@ namespace BioWebServer
 
         private void ReOpenDevice()
         {
-            this.textBox1.Clear();
             fpengine.CloseDevice();
             if (fpengine.OpenDevice(0, 0, 0) == 1)
             {
                 if (fpengine.LinkDevice() == 1)
                 {
-                    AppendStatus("Fingerprint Device Ready!");
+                    AppendStatus(L.T("LogDeviceReady"));
                     //fpengine.EnrolFpChar();
                     //timer1.Enabled = true;
                     IsOpen = true;
                 }
                 else
                 {
-                    AppendStatus("Link Device Fail!");
+                    AppendStatus(L.T("LogLinkFail"));
                 }
             }
             else
             {
-                AppendStatus("Open Device Fail!");
+                AppendStatus(L.T("LogOpenFail"));
             }
 
-            AppendStatus("Fingerprint Server Ready!");
+            AppendStatus(L.T("LogServerReady"));
         }
 
         protected override void DefWndProc(ref System.Windows.Forms.Message m)
@@ -778,13 +786,13 @@ namespace BioWebServer
                     break;
                 case WM_SESSIONNEW:
                     {
-                        String msg = String.Format("{0:HH:MM:ss}  {1}", DateTime.Now, "New Session");
+                        String msg = "New Session";
                         AppendStatus(msg);
                     }                    
                     break;
                 case WM_SESSIONCLOSE:
                     {
-                        String msg = String.Format("{0:HH:MM:ss}  {1}", DateTime.Now, "Close Session");
+                        String msg = "Close Session";
                         AppendStatus(msg);
                     }
                     break;
@@ -798,7 +806,7 @@ namespace BioWebServer
         {
             fpengine.CloseDevice();
             IsOpen = false;
-            AppendStatus("Fingerprint Device Close!");
+            AppendStatus(L.T("LogDeviceClosed"));
         }
 
         private void autoRunToolStripMenuItem_Click(object sender, EventArgs e)
@@ -815,32 +823,39 @@ namespace BioWebServer
             }
         }
 
-        private void timer3_Tick(object sender, EventArgs e)
+        /// <summary>True if a supported reader is plugged in (USB VID/PID), whether or not it is opened.</summary>
+        private static bool IsReaderPresent()
         {
-            timer3.Enabled = false;
-
-            Boolean ishave = false;
             if (USB.IsUsbDevice(0x2009, 0x7638))
             {
-                ishave = true;
+                return true;
             }
             else if (USB.IsUsbDevice(0x2109, 0x7638))
             {
-                ishave = true;
+                return true;
             }
             else if (USB.IsUsbDevice(0x2109, 0x7368))
             {
-                ishave = true;
+                return true;
             }
             else if (USB.IsUsbDevice(0x0453, 0x9005))
             {
-                ishave = true;
+                return true;
             }
             else if (USB.IsUsbDevice(0x0483, 0x5720))
             {
                 // FGTIT "usb module" (BR_Micro) that enumerates as a USB mass-storage CD-ROM
-                ishave = true;
+                return true;
             }
+            return false;
+        }
+
+        private void timer3_Tick(object sender, EventArgs e)
+        {
+            timer3.Enabled = false;
+
+            Boolean ishave = IsReaderPresent();
+            mReaderPresent = ishave;
             if (ishave)
             {
                 if (!IsOpen)
@@ -854,7 +869,7 @@ namespace BioWebServer
                 {
                     fpengine.CloseDevice();
                     IsOpen = false;
-                    AppendStatus("Fingerprint Device Close!");
+                    AppendStatus(L.T("LogDeviceClosed"));
                 }
             }
         }
@@ -873,7 +888,7 @@ namespace BioWebServer
         {
             fpengine.CloseDevice();
             IsOpen = false;
-            AppendStatus("Fingerprint Device Close!");
+            AppendStatus(L.T("LogDeviceClosed"));
 
             ReOpenDevice();
 

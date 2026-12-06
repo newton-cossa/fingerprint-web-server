@@ -19,6 +19,8 @@ namespace BioWebServer
         [STAThread]
         static int Main(string[] args)
         {
+            L.Init();
+
             // Installer commands run before the single-instance check, so they also work while the
             // server is running (upgrade / uninstall). Exit code 0 = success, 1 = failure.
             if (args.Any(a => a.Equals("/generatecert", StringComparison.OrdinalIgnoreCase) || a.Equals("-generatecert", StringComparison.OrdinalIgnoreCase)))
@@ -50,6 +52,13 @@ namespace BioWebServer
             bool createNew;
             using (System.Threading.Mutex mutex = new System.Threading.Mutex(true, Application.ProductName, out createNew))
             {
+                // Started by the Restart button: wait for the previous instance to exit (it frees the
+                // ports and the reader before releasing the mutex).
+                if (!createNew && args.Any(a => a.Equals("/restart", StringComparison.OrdinalIgnoreCase)))
+                {
+                    try { createNew = mutex.WaitOne(TimeSpan.FromSeconds(20)); }
+                    catch (System.Threading.AbandonedMutexException) { createNew = true; }
+                }
                 if (createNew)
                 {
                     Application.EnableVisualStyles();

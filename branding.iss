@@ -3,6 +3,10 @@
 ; Saved as UTF-8 with BOM so non-ASCII names work.
 #define MyAppName "Fingerprint Web Server"
 #define MyAppTest "Fingerprint Web Test"
+#define MyAppTestPt "Teste do Fingerprint Web Server"
+; Optional notice shown in bold on the welcome page (empty = none), English / Portuguese.
+#define MyAppNoticeEn ""
+#define MyAppNoticePt ""
 #define MyAppPublisher "FGTIT"
 #define MyAppURL "http://www.fgtit.com"
 ; What the Start menu test shortcut and the "View Test" finish-page option open: a file in {app}

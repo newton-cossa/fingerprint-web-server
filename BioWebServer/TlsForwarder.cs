@@ -47,7 +47,7 @@ namespace BioWebServer
             }
             catch (SocketException ex)
             {
-                log("wss listener failed on port " + listenEndPoint.Port + ": " + ex.Message);
+                log(L.T("LogWssListenFail", listenEndPoint.Port, ex.Message));
                 return false;
             }
             Task.Run(() => AcceptLoop());
@@ -104,7 +104,7 @@ namespace BioWebServer
                 }
                 catch (Exception ex)
                 {
-                    log("wss connection error: " + ex.Message);
+                    log(L.T("LogWssConnError", ex.Message));
                 }
             }
         }

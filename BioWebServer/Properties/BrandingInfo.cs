@@ -23,5 +23,8 @@ namespace BioWebServer
         /// BioWebServer.exe.config appSetting "AllowedOrigins" overrides it without rebuilding.
         /// </summary>
         public static readonly string[] AllowedOrigins = { "*" };
+
+        /// <summary>Web application opened by the "Open web app" button and tray item; null hides them.</summary>
+        public const string WebAppUrl = null;
     }
 }

@@ -129,6 +129,25 @@ are now checked against an allow-list of page origins (built-in in `BrandingInfo
 default `"*"` keeps the original behaviour. See README → Restricting which web pages can connect.
 Tested over ws and wss: listed origins (case-insensitive host, port wildcard) accepted; other hosts,
 other scheme or port, look-alike domains and `null` refused; no-Origin clients accepted.
+### 12. Bilingual UI, status window and installer language (`Localization.cs`, `Form1.Ui.cs`, `setup.iss`)
+
+- **App:** all status-window text, menus and log messages in Portuguese and English (`L.T(key)`);
+  Language menu; language chosen from the user's choice, the installer's choice (registry), or Windows.
+- **Status window:** status lights for the reader (connected/ready, plugged in, absent) and the ws/wss
+  ports; Open web app (if configured), Restart and Exit buttons; tray right-click menu with the same
+  actions; tooltip with the current state.
+- **Log:** every line timestamped (`yyyy-MM-dd HH:mm:ss`); the original appended `\n`, which a Windows
+  TextBox does not treat as a line break, so all messages ran together. The log is no longer cleared
+  when the reader is reopened, and is capped at about 200 KB.
+- **Restart:** `BioWebServer.exe /restart` waits up to 20 s for the running instance to exit instead of
+  quitting immediately.
+- **Installer:** English and Portuguese; the welcome page (now shown) has clickable flags. Inno Setup
+  cannot switch language in a running wizard, so choosing the other flag starts setup again with
+  `/LANG=` (through `cmd /c start`, because Windows refused a direct start of its own executable from
+  the running setup with "Access is denied") and closes the current one. The choice is stored in
+  `HKLM\SOFTWARE\FGTIT\BioWebServer\Language` for the app. `setup.iss` is now UTF-8 with BOM (the
+  Chinese comments were translated). The extra uninstall confirmation was removed (Inno Setup already
+  asks).
 ## Verification performed
 
 All tests used the x86 Release build, run unelevated, on Windows 11 with a `0483:5720` reader connected.

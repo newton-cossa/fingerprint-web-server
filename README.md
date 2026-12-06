@@ -126,18 +126,31 @@ Uninstalling (Apps & features, or `unins000.exe` in the install folder) also rem
 
 ## Running
 
-`BioWebServer.exe` starts minimised to the system tray (click the icon to show/hide the status
-window). Only one instance can run at a time. On startup the status window should show:
+`BioWebServer.exe` starts minimised to the system tray. Left-click the icon to show/hide the status
+window; right-click it for **Show window / Open web app / Restart / Exit**. The tray tooltip shows the
+reader and port state. Only one instance can run at a time.
+
+The status window shows:
+
+- **Status lights:** reader (green = connected and ready, amber = plugged in but not opened, red = not
+  connected), `ws` port 21187 and `wss` port 21188 (green = open, red = closed). Updated every second.
+- **Buttons:** **Open web app** (only when the edition sets `Branding.WebAppUrl`), **Restart** (starts a
+  new instance that takes over once this one has released the ports and the reader) and **Exit** (asks
+  for confirmation).
+- **Log:** one line per event with date and time, e.g.
 
 ```
-WebSocket Server Listening on ws://127.0.0.1:21187/fps
-Secure WebSocket Listening on wss://localhost:21188/fps
-Fingerprint Device Ready!
-Fingerprint Server Ready!
+2026-12-06 16:45:05  WebSocket listening on ws://127.0.0.1:21187/fps
+2026-12-06 16:45:06  Secure WebSocket listening on wss://localhost:21188/fps
+2026-12-06 16:45:08  Fingerprint device ready.
+2026-12-06 16:45:08  Fingerprint server ready.
 ```
 
-Status window menu: **File → Auto Run / Exit**, **Device → Reopen Device / Close Device /
-Device Image Config …**. Closing the window only hides it; use **File → Exit** to stop the server.
+Menus: **File → Start with Windows / Exit**, **Device → Reopen / Close device**, **Language →
+Português / English**. Closing the window only hides it.
+
+**Language:** Portuguese or English. The app uses, in order, the language picked in its Language menu
+(remembered per user), the language chosen in the installer, then the Windows display language.
 
 Both endpoints listen on the loopback interface only — they are not reachable from other machines.
 
@@ -274,10 +287,11 @@ A branded build only needs these files replaced; no code changes:
 
 | File | Controls |
 |---|---|
-| `BioWebServer/Properties/BrandingInfo.cs` | Company, product and copyright in the exe's version info; status-window footer text |
+| `BioWebServer/Properties/BrandingInfo.cs` | Company, product and copyright in the exe's version info; status-window footer text; allowed origins; `WebAppUrl` for the Open web app button |
 | `BioWebServer/Res/main.ico` | Tray and window icon (embedded at build time) |
 | `BioWebServer/app.ico` | Executable icon (Explorer, Start menu) |
-| `branding.iss` | Installer: app name, publisher, URL, install folder, and what the test shortcut opens (local `test.html` or an online test page URL) (UTF-8 with BOM) |
+| `branding.iss` | Installer: app name, publisher, URL, install folder, what the test shortcut opens (local `test.html` or an online test page URL), optional welcome-page notice in English and Portuguese (UTF-8 with BOM) |
+| `flag-pt*.bmp`, `flag-en*.bmp` (48×36 and 96×72) | Language flags on the installer's welcome page (default: Portugal, United Kingdom) |
 | `WizardImage.bmp` (164×314), `WizardSmallImage.bmp` (55×55) | Installer wizard images |
 
 Keep the `AppId` in `setup.iss` unchanged if an edition should upgrade existing installations in place.
