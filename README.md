@@ -233,6 +233,23 @@ Windows certificate store.
 
 ---
 
+## Restricting which web pages can connect
+
+Browsers send the page's origin (`https://host[:port]`) when opening a WebSocket. The server accepts a
+connection only if that origin is on the allow-list; others are closed with code 1008 ("Origin not
+allowed") before any command runs, and logged in the status window. The status window also shows the
+active list at startup.
+
+- Built-in list: `Branding.AllowedOrigins` in `BioWebServer/Properties/BrandingInfo.cs`. The default
+  `"*"` allows any page, as the original server did.
+- Override without rebuilding: `BioWebServer.exe.config` →
+  `<appSettings><add key="AllowedOrigins" value="https://app.example.com http://localhost:*" /></appSettings>`
+  (restart the server; the installer replaces this file on upgrade).
+- Entry format: `scheme://host` (default port only), `scheme://host:port`, `scheme://host:*` (any
+  port), `null` (pages opened from a file, also sandboxed frames: avoid), `*` (anything).
+- Connections without an Origin header (local programs, not browsers) are always allowed.
+- With a restricted list, the bundled `Test/test.html` opened from disk (origin `null`) is refused;
+  serve it from an allowed origin, e.g. `python -m http.server` on localhost.
 ## Troubleshooting
 
 | Symptom | Cause / fix |
@@ -269,8 +286,8 @@ Keep the `AppId` in `setup.iss` unchanged if an edition should upgrade existing 
 
 ## Known limitations
 
-- **No Origin check:** any web page open in the user's browser can connect to the local server and
-  start a capture. Add an `Origin` allow-list before deploying where untrusted sites are browsed.
+- **Any web page may connect by default:** set the allowed origins (see *Restricting which web pages*
+  *can connect*) before deploying where untrusted sites are browsed.
 - **One active client:** replies go to the client that sent the last command; match buffers are
   shared between clients. Use one page/tab at a time.
 - **One operation at a time:** while a `capture`/`enrol` is waiting for a finger, a new `capture` gets

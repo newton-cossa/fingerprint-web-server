@@ -40,6 +40,7 @@ namespace BioWebServer
         //private byte[] image = null;
         private Boolean isclose = false;
         private string mSessionID = "";
+        private OriginPolicy mOriginPolicy = OriginPolicy.Load();
 
         private Boolean IsOpen = false;
 
@@ -221,6 +222,9 @@ namespace BioWebServer
                 }
                 AppendStatus("WebSocket Server Listening on ws://127.0.0.1:" + WebSocketPort + "/fps");
                 StartSecureWebSocket();
+                AppendStatus(mOriginPolicy.AllowsAny
+                    ? "Allowed web origins: any (no restriction)"
+                    : "Allowed web origins: " + String.Join(" ", mOriginPolicy.Raw));
             }
             catch (Exception ex)
             {
@@ -259,6 +263,10 @@ namespace BioWebServer
         {
             Console.WriteLine("Server Message:" + e+"  "+ session.SessionID);
             //session.Send(e);
+
+            // Second guard: never act for a page whose origin is not allowed (see NewSessionConnected).
+            if (!mOriginPolicy.IsAllowed(session.Origin))
+                return;
 
             mSessionID = session.SessionID;
             try
@@ -366,7 +374,16 @@ namespace BioWebServer
         void mWebSocketServer_NewSessionConnected(WebSocketSession session)
         {
             Console.WriteLine("{0:HH:MM:ss}  与客户端:{1}创建新会话", DateTime.Now, session.Path);
-            
+
+            if (!mOriginPolicy.IsAllowed(session.Origin))
+            {
+                string origin = session.Origin;
+                Console.WriteLine("Rejected connection from origin " + origin);
+                BeginInvoke(new Action(() => AppendStatus("Rejected connection from " + origin)));
+                session.CloseWithHandshake(1008, "Origin not allowed"); // 1008 = policy violation
+                return;
+            }
+
             //String msg = String.Format("{0:HH:MM:ss}  与客户端:{1}创建新会话", DateTime.Now, session.Path);
             //SendMessage(this.Handle, WM_SESSIONNEW, 1, 1);
         }

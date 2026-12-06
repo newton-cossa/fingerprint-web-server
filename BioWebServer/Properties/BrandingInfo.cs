@@ -16,5 +16,12 @@ namespace BioWebServer
 
         /// <summary>Text at the bottom of the status window.</summary>
         public const string FooterText = "Copyright FGTIT 2009-2016 (http://www.fgtit.com)";
+
+        /// <summary>
+        /// Web pages allowed to connect (see OriginPolicy for the format). "*" keeps the original
+        /// behaviour: any page may connect. Set this to your web application's origin(s) in a deployment.
+        /// BioWebServer.exe.config appSetting "AllowedOrigins" overrides it without rebuilding.
+        /// </summary>
+        public static readonly string[] AllowedOrigins = { "*" };
     }
 }

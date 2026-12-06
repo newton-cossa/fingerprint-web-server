@@ -121,6 +121,14 @@ loaded at startup) and the installer's name/publisher/URL/folder were moved into
 a customised edition can replace them without editing shared code (README → Custom editions). The
 defaults keep the original FGTIT values; the exe now also carries them in its version info.
 
+### 11. Origin allow-list (`OriginPolicy.cs`, new)
+
+Any web page open in the browser could connect to the local server and start a capture. Connections
+are now checked against an allow-list of page origins (built-in in `BrandingInfo.cs`, overridable in
+`BioWebServer.exe.config`); refused ones are closed with code 1008 and their messages ignored. The
+default `"*"` keeps the original behaviour. See README → Restricting which web pages can connect.
+Tested over ws and wss: listed origins (case-insensitive host, port wildcard) accepted; other hosts,
+other scheme or port, look-alike domains and `null` refused; no-Origin clients accepted.
 ## Verification performed
 
 All tests used the x86 Release build, run unelevated, on Windows 11 with a `0483:5720` reader connected.
@@ -158,5 +166,5 @@ version.
 
 ## Open items
 
-- **Security:** add an `Origin` allow-list for WebSocket connections; keep per-client state instead of
+- **Security:** keep per-client state instead of
   replying to the last sender and sharing match buffers; serialise SDK calls across threads.
