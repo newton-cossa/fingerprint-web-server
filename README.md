@@ -267,7 +267,8 @@ active list at startup.
 
 | Symptom | Cause / fix |
 |---|---|
-| Status shows **Open Device Fail!** | Reader not connected, in use by another program, or **blocked by the antivirus**. Windows Defender has been seen blocking the SDK's access to the reader — allow BioWebServer / the reader in Defender, then use **Device → Reopen Device**. Check the reader appears in Device Manager (CD-ROM drive "FGTIT usb module" or a USB device with one of the IDs above). |
+| Log shows **Could not open the fingerprint device** | Reader not connected, in use by another program, or **blocked by Windows Defender**. Check the reader appears in Device Manager (CD-ROM drive "FGTIT usb module" or a USB device with one of the IDs above). |
+| Windows Security: **Protected memory access blocked** for `BioWebServer.exe` on `\Device\CdRomN` (blocked by **Controlled folder access**) | The reader appears as a CD-ROM drive and Defender's ransomware protection blocks raw access to it from apps it does not know. Setup allows the installed `BioWebServer.exe` (by full path) and uninstall removes the entry. For a copy elsewhere (e.g. a build folder), click **Allow on device** or run as administrator `Add-MpPreference -ControlledFolderAccessAllowedApplications "<full path>\BioWebServer.exe"`, then **Device → Reopen device**. If Defender is managed by Intune/Group Policy and local entries are not merged, add the path in the policy. |
 | Messages always `workmsg: 1` | The reader is not open — see above. |
 | A second copy does nothing | Only one instance can run (single-instance lock). Exit the running one first (**File → Exit**). |
 | **WebSocket Server Start Fail!** | Port 21187 is in use, usually by another BioWebServer (e.g. the installed copy while running a dev build). |

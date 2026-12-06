@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using Microsoft.Win32;
@@ -106,6 +106,7 @@ namespace BioWebServer
             { "LogDeviceReady",    new[] { "Leitor de impressões digitais pronto.", "Fingerprint device ready." } },
             { "LogLinkFail",       new[] { "Falha na comunicação com o leitor.", "Could not link to the fingerprint device." } },
             { "LogOpenFail",       new[] { "Não foi possível abrir o leitor.", "Could not open the fingerprint device." } },
+            { "LogOpenFailHint",   new[] { "Se o Windows Defender mostrar \"Acesso a memória protegida bloqueado\", autorize o BioWebServer.exe no Acesso controlado a pastas (o instalador faz isto) e reabra o leitor.", "If Windows Defender reports \"Protected memory access blocked\", allow BioWebServer.exe in Controlled folder access (setup does this) and reopen the device." } },
             { "LogDeviceClosed",   new[] { "Leitor fechado.", "Fingerprint device closed." } },
             { "LogServerReady",    new[] { "Servidor de impressões digitais pronto.", "Fingerprint server ready." } },
             { "LogWsListening",    new[] { "WebSocket à escuta em {0}", "WebSocket listening on {0}" } },

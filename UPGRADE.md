@@ -100,6 +100,11 @@ return exit codes (0/1) and print to the console when started from one.
 - .NET is installed in `PrepareToInstall`, before any file is copied: progress UI in normal installs,
   silent with `/VERYSILENT`; exit codes 3010/1641 request a reboot at the end; other failures stop setup.
 - Runs `BioWebServer.exe /generatecert` after copying files and `/removecert` on uninstall.
+- Adds the installed `BioWebServer.exe` to Windows Defender's **Controlled folder access** allowed apps
+  (`Add-MpPreference`, 64-bit PowerShell) and removes it on uninstall. With that protection on, Defender
+  blocks the SDK's raw access to the reader (a CD-ROM device) as "Protected memory access blocked".
+  Only that executable path is allowed; failures (no Defender, policy-managed) are logged, not fatal.
+  When the device cannot be opened, the log now also points to this cause.
 - No longer installs `BioWebServer.pdb` and the Visual Studio hosting files (`BioWebServer.vshost.*`),
   and removes copies left by earlier installers (`[InstallDelete]`).
 - Compiles without warnings on Inno Setup 6.7: `{pf}` → `{commonpf32}` (same folder, the app is 32-bit);

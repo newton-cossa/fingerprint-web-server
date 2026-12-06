@@ -154,7 +154,7 @@ namespace BioWebServer
                 }
             }else
             {
-                AppendStatus(L.T("LogOpenFail"));
+                AppendStatus(L.T("LogOpenFail")); AppendStatus(L.T("LogOpenFailHint"));
             }
 
             AppendStatus(L.T("LogServerReady"));            
@@ -769,7 +769,7 @@ namespace BioWebServer
             }
             else
             {
-                AppendStatus(L.T("LogOpenFail"));
+                AppendStatus(L.T("LogOpenFail")); AppendStatus(L.T("LogOpenFailHint"));
             }
 
             AppendStatus(L.T("LogServerReady"));

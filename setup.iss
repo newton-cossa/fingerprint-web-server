@@ -282,3 +282,50 @@ function NeedRestart(): Boolean;
 begin
   Result := DotNetNeedsRestart;
 end;
+
+// ---------------------------------------------------------------------------------------------
+// Windows Defender "Controlled folder access" (ransomware protection) blocks raw access to the
+// reader, which appears as a CD-ROM drive ("Protected memory access blocked"). Setup allows only
+// the installed BioWebServer.exe (by full path); uninstall removes that entry. Failures (Defender
+// not present, another antivirus, setting managed by policy) are only logged.
+// ---------------------------------------------------------------------------------------------
+
+function PowerShellExe(): String;
+begin
+  if IsWin64 then
+    Result := ExpandConstant('{sysnative}\WindowsPowerShell\v1.0\powershell.exe')
+  else
+    Result := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+end;
+
+procedure SetControlledFolderAccessAllowed(Allow: Boolean);
+var
+  ExePath, Cmd: String;
+  ResultCode: Integer;
+begin
+  ExePath := ExpandConstant('{app}\{#MyAppExeName}');
+  StringChangeEx(ExePath, '''', '''''', True);   // quote for a PowerShell single-quoted string
+  if Allow then
+    Cmd := 'Add-MpPreference'
+  else
+    Cmd := 'Remove-MpPreference';
+  Cmd := Cmd + ' -ControlledFolderAccessAllowedApplications ''' + ExePath + ''' -ErrorAction Stop';
+  if Exec(PowerShellExe(), '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "' + Cmd + '"',
+          '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Log('Controlled folder access (' + Cmd + '): exit code ' + IntToStr(ResultCode))
+  else
+    Log('Controlled folder access: PowerShell could not be started: ' + SysErrorMessage(ResultCode));
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  // After the files are installed and before the server is started from the finish page.
+  if CurStep = ssPostInstall then
+    SetControlledFolderAccessAllowed(True);
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    SetControlledFolderAccessAllowed(False);
+end;
