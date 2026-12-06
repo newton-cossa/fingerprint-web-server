@@ -1,13 +1,9 @@
-#define MyAppName "Fingerprint Web Server"
-#define MyAppTest "Fingerprint Web Test"
+#include "branding.iss"
 #define MyAppVersion "1.1"
 #define IncludeFramework true
 #define DotNetInstaller "ndp48-x86-x64-allos-enu.exe"
 #define IsExternal ""
-#define MyAppPublisher "FGTIT"
-#define MyAppURL "http://www.fgtit.com"
 #define MyAppExeName "BioWebServer.exe"
-#define MyAppDir "FGTIT"
 
 [Setup]
 ; 注: AppId的值为单独标识该应用程序。

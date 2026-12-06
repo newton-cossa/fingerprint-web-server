@@ -73,6 +73,36 @@ namespace BioWebServer
             isotpdata = new byte[378];
 
             tp = new byte[256];
+
+            ApplyBrandingIcon();
+            label1.Text = Branding.FooterText;
+        }
+
+        /// <summary>
+        /// Tray and window icon come from Res\main.ico (embedded at build time), so an edition can
+        /// change them by replacing that one file instead of editing Form1.resx.
+        /// </summary>
+        private void ApplyBrandingIcon()
+        {
+            try
+            {
+                byte[] ico;
+                using (var s = typeof(Form1).Assembly.GetManifestResourceStream("BioWebServer.Res.main.ico"))
+                {
+                    if (s == null)
+                        return; // keep the icon from Form1.resx
+                    ico = new byte[s.Length];
+                    s.Read(ico, 0, ico.Length);
+                }
+                using (var ms = new MemoryStream(ico))
+                    notifyIcon1.Icon = new Icon(ms, SystemInformation.SmallIconSize);
+                using (var ms = new MemoryStream(ico))
+                    this.Icon = new Icon(ms, SystemInformation.IconSize);
+            }
+            catch (ArgumentException)
+            {
+                // not a valid icon file: keep the icon from Form1.resx
+            }
         }
 
         private void menuStrip1_ItemClicked(object sender, ToolStripItemClickedEventArgs e)

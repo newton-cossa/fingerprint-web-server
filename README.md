@@ -251,6 +251,22 @@ e.g. `Start-Process .\BioWebServer.exe -RedirectStandardOutput out.txt`.
 
 ---
 
+## Custom editions (branding)
+
+A branded build only needs these files replaced; no code changes:
+
+| File | Controls |
+|---|---|
+| `BioWebServer/Properties/BrandingInfo.cs` | Company, product and copyright in the exe's version info; status-window footer text |
+| `BioWebServer/Res/main.ico` | Tray and window icon (embedded at build time) |
+| `BioWebServer/app.ico` | Executable icon (Explorer, Start menu) |
+| `branding.iss` | Installer: app name, publisher, URL, install folder (UTF-8 with BOM) |
+| `WizardImage.bmp` (164×314), `WizardSmallImage.bmp` (55×55) | Installer wizard images |
+
+Keep the `AppId` in `setup.iss` unchanged if an edition should upgrade existing installations in place.
+
+---
+
 ## Known limitations
 
 - **No Origin check:** any web page open in the user's browser can connect to the local server and

@@ -124,6 +124,7 @@
     <Compile Include="jsonhelper.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="Properties\BrandingInfo.cs" />
     <Compile Include="TlsForwarder.cs" />
     <Compile Include="usbdevice.cs" />
     <EmbeddedResource Include="Form1.resx">
@@ -169,6 +170,8 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="Res\fingerprint.png" />
+    <!-- Tray/window icon, loaded by Form1.ApplyBrandingIcon() -->
+    <EmbeddedResource Include="Res\main.ico" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="app.ico" />

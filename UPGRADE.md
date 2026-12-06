@@ -114,6 +114,13 @@ return exit codes (0/1) and print to the console when started from one.
 Uses `wss://localhost:21188/fps` when the page is served over https (or with `?wss=1`), otherwise
 `ws://127.0.0.1:21187/fps`.
 
+### 10. Branding hooks (`BrandingInfo.cs`, `branding.iss`)
+
+Company/product/copyright, the footer text, the tray/window icon (`Res/main.ico`, now embedded and
+loaded at startup) and the installer's name/publisher/URL/folder were moved into a few small files, so
+a customised edition can replace them without editing shared code (README → Custom editions). The
+defaults keep the original FGTIT values; the exe now also carries them in its version info.
+
 ## Verification performed
 
 All tests used the x86 Release build, run unelevated, on Windows 11 with a `0483:5720` reader connected.
