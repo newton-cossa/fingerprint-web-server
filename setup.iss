@@ -1,5 +1,5 @@
 ﻿#include "branding.iss"
-#define MyAppVersion "1.1"
+#define MyAppVersion "1.2"
 #define IncludeFramework true
 #define DotNetInstaller "ndp48-x86-x64-allos-enu.exe"
 #define IsExternal ""

@@ -489,7 +489,7 @@ namespace BioWebServer
             if (!isclose)
             {
                 e.Cancel = true;
-                this.Hide();
+                HideToTray(sender, e); // the close box hides, like the Hide button
             }            
         }
 

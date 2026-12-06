@@ -97,9 +97,12 @@ namespace BioWebServer
             { "BtnWebApp",         new[] { "Abrir aplicação web", "Open web app" } },
             { "BtnRestart",        new[] { "Reiniciar", "Restart" } },
             { "BtnExit",           new[] { "Sair", "Exit" } },
+            { "BtnHide",           new[] { "Ocultar", "Hide" } },
             { "TrayShow",          new[] { "Mostrar janela", "Show window" } },
             { "ConfirmExit",       new[] { "Fechar o servidor de impressões digitais?\n\nAs aplicações web deixam de conseguir usar o leitor até o voltar a abrir.",
                                            "Close the fingerprint server?\n\nWeb applications cannot use the reader until it is started again." } },
+            { "TipHidden",         new[] { "O servidor continua a correr aqui. Para sair, use o menu deste ícone.",
+                                           "The server keeps running here. To exit, use this icon's menu." } },
             { "TipReader",         new[] { "Leitor: {0}", "Reader: {0}" } },
 
             // log

@@ -128,15 +128,17 @@ Uninstalling (Apps & features, or `unins000.exe` in the install folder) also rem
 
 `BioWebServer.exe` starts minimised to the system tray. Left-click the icon to show/hide the status
 window; right-click it for **Show window / Open web app / Restart / Exit**. The tray tooltip shows the
-reader and port state. Only one instance can run at a time.
+reader and port state. Only one instance can run at a time. The server keeps running while the window
+is hidden; to stop it use **Exit** in the tray menu or **File → Exit**.
 
 The status window shows:
 
 - **Status lights:** reader (green = connected and ready, amber = plugged in but not opened, red = not
   connected), `ws` port 21187 and `wss` port 21188 (green = open, red = closed). Updated every second.
 - **Buttons:** **Open web app** (only when the edition sets `Branding.WebAppUrl`), **Restart** (starts a
-  new instance that takes over once this one has released the ports and the reader) and **Exit** (asks
-  for confirmation).
+  new instance that takes over once this one has released the ports and the reader) and **Hide** (hides
+  the window to the tray; the server keeps running with the reader and ports open). The first time
+  the window is hidden in a session, a tray notification says where to find Exit.
 - **Log:** one line per event with date and time, e.g.
 
 ```
@@ -147,7 +149,8 @@ The status window shows:
 ```
 
 Menus: **File → Start with Windows / Exit**, **Device → Reopen / Close device**, **Language →
-Português / English**. Closing the window only hides it.
+Português / English**. Closing the window only hides it, like **Hide**. **Exit** (tray menu or File
+menu) asks for confirmation.
 
 **Language:** Portuguese or English. The app uses, in order, the language picked in its Language menu
 (remembered per user), the language chosen in the installer, then the Windows display language.

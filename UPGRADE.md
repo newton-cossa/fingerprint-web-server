@@ -146,8 +146,11 @@ other scheme or port, look-alike domains and `null` refused; no-Origin clients a
 - **App:** all status-window text, menus and log messages in Portuguese and English (`L.T(key)`);
   Language menu; language chosen from the user's choice, the installer's choice (registry), or Windows.
 - **Status window:** status lights for the reader (connected/ready, plugged in, absent) and the ws/wss
-  ports; Open web app (if configured), Restart and Exit buttons; tray right-click menu with the same
-  actions; tooltip with the current state.
+  ports; Open web app (if configured), Restart and Hide buttons; tray right-click menu with Show window,
+  Open web app, Restart and Exit; tooltip with the current state. **Hide** (and the window's close box)
+  only hides the window, so web applications can keep using the reader; the first time in a session a
+  tray notification says to use the icon's menu to exit. Exit (tray menu, File menu) asks for
+  confirmation. (Until version 1.1 the button was Exit, which stopped the server.)
 - **Log:** every line timestamped (`yyyy-MM-dd HH:mm:ss`); the original appended `\n`, which a Windows
   TextBox does not treat as a line break, so all messages ran together. The log is no longer cleared
   when the reader is reopened, and is capped at about 200 KB.

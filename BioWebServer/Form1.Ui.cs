@@ -8,7 +8,7 @@ namespace BioWebServer
 {
     /// <summary>
     /// Status window layout built in code (the designer file keeps the original controls):
-    /// status lights for the reader and both ports, buttons to open the web app / restart / exit,
+    /// status lights for the reader and both ports, buttons to open the web app / restart / hide,
     /// a tray menu with the same actions, a language menu, and the timestamped log.
     /// </summary>
     public partial class Form1
@@ -20,11 +20,12 @@ namespace BioWebServer
         private Label mReaderDot, mReaderCaption, mReaderValue;
         private Label mWsDot, mWsCaption, mWsValue;
         private Label mWssDot, mWssCaption, mWssValue;
-        private Button mBtnWebApp, mBtnRestart, mBtnExit;
+        private Button mBtnWebApp, mBtnRestart, mBtnHide;
         private ToolStripMenuItem mLanguageMenu, mLangPt, mLangEn;
         private ToolStripMenuItem mTrayShow, mTrayWebApp, mTrayRestart, mTrayExit;
         private Timer mStatusTimer;
         private bool mReaderPresent;
+        private bool mHideTipShown;
 
         private void BuildUi()
         {
@@ -47,13 +48,13 @@ namespace BioWebServer
 
             mBtnWebApp = MakeButton(12, 146, 170, OpenWebApp);
             mBtnRestart = MakeButton(190, 146, 116, RestartApp);
-            mBtnExit = MakeButton(314, 146, 114, ExitApp);
+            mBtnHide = MakeButton(314, 146, 114, HideToTray);
             if (String.IsNullOrEmpty(Branding.WebAppUrl))
             {
-                // no web app configured: only Restart / Exit, sharing the row
+                // no web app configured: only Restart / Hide, sharing the row
                 mBtnWebApp.Visible = false;
                 mBtnRestart.SetBounds(12, 146, 204, 32);
-                mBtnExit.SetBounds(224, 146, 204, 32);
+                mBtnHide.SetBounds(224, 146, 204, 32);
             }
 
             textBox1.Location = new Point(12, 190);
@@ -125,7 +126,7 @@ namespace BioWebServer
 
             mBtnWebApp.Text = L.T("BtnWebApp");
             mBtnRestart.Text = L.T("BtnRestart");
-            mBtnExit.Text = L.T("BtnExit");
+            mBtnHide.Text = L.T("BtnHide");
             mTrayShow.Text = L.T("TrayShow");
             mTrayWebApp.Text = L.T("BtnWebApp");
             mTrayRestart.Text = L.T("BtnRestart");
@@ -194,6 +195,21 @@ namespace BioWebServer
             Process.Start(new ProcessStartInfo(Application.ExecutablePath, "/restart") { UseShellExecute = true });
             isclose = true;
             Close();
+        }
+
+        /// <summary>
+        /// Hides the window; the server keeps running in the tray with the reader and ports open
+        /// (Hide button and the window's close box). Exiting is in the tray menu and File menu.
+        /// </summary>
+        private void HideToTray(object sender, EventArgs e)
+        {
+            Hide();
+            if (!mHideTipShown)
+            {
+                // once per session, so it is clear the server did not stop and where Exit went
+                mHideTipShown = true;
+                notifyIcon1.ShowBalloonTip(5000, Branding.Product, L.T("TipHidden"), ToolTipIcon.Info);
+            }
         }
 
         private void ExitApp(object sender, EventArgs e)
