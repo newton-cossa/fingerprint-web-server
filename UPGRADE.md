@@ -1,0 +1,150 @@
+# Upgrade notes — December 2026
+
+This document records how the original FGTIT **BioWebServer** was upgraded in this repository, and why.
+For building and using the server, see [README.md](README.md).
+
+The first commit of this repository is the original FGTIT source exactly as distributed (minus IDE
+caches, build output and bundled installers), so every change below can be reviewed with
+`git diff <first commit> HEAD`.
+
+## Why
+
+The original server works for plain `http://` / `file://` pages, but a modern web application served
+over **https** cannot use it: browsers block `ws://` connections from secure pages, and the server has
+no `wss://` support. Using it with a current USB reader and a current Windows install also exposed
+several bugs. The goals of the upgrade were:
+
+1. Make it usable from https web applications (`wss://` with a certificate browsers trust).
+2. Fix the bugs found on the way, without changing the protocol existing pages rely on.
+3. Make it buildable from a clean clone and installable on current Windows.
+
+## Summary
+
+| Area | Original | Upgraded |
+|---|---|---|
+| Secure WebSocket | `ws://` only | `wss://localhost:21188/fps` (TLS 1.2/1.3) in addition to `ws://127.0.0.1:21187/fps` |
+| TLS certificate | — | Local root CA (private key discarded) + `localhost` certificate, created by the installer |
+| Replies to a newly connected client | Lost during the first few seconds after connecting | Delivered immediately |
+| Message size limit | 1 KB (SuperSocket default) — two templates in one `match` exceed it | 1 MB |
+| Reader `0483:5720` (shows up as a CD-ROM drive) | Closed on any USB change, never reopened | Recognised by the hot-plug check |
+| Startup errors (e.g. port in use) | Ignored silently | Reported in the status window; `ws://` keeps working if `wss://` cannot start |
+| Native SDK DLLs | Only in build output folders | In `BioWebServer/Native/`, copied on build |
+| Installer runtime | Bundled .NET 4.0 (app targets 4.8) | .NET 4.8 installed before the app; failures stop setup |
+| Installer certificate steps | — | `/generatecert` on install, `/removecert` on uninstall |
+| Installer file name | `setup.exe` (subject to a Windows DLL-loading shim) | `BioWebServer-Setup.exe` |
+
+The JSON protocol (commands and messages) is unchanged.
+
+## Changes in detail
+
+### 1. Reply delivery (`Form1.cs`)
+
+`SendNetMessage` looked up the client with `GetAllSessions()`. In SuperSocket 1.6 that returns a
+snapshot refreshed every few seconds, so a client that connected and sent a command straight away was
+not in it and never received the reply. It now uses `GetSessionByID()`, which reads the live session
+table.
+
+### 2. Server configuration (`Form1.cs`)
+
+- Still configured in code on `127.0.0.1:21187`, now with `MaxRequestLength` 1 MB (base64 templates
+  exceed the 1 KB default when sent together) and 64 KB buffers.
+- `StartWebSocketServer()` reports setup/start failures (e.g. port already in use) in the status window
+  instead of throwing; null checks where the server is used.
+
+### 3. Reader detection (`Form1.cs`)
+
+The `BR_Micro` "FGTIT usb module" (`USB\VID_0483&PID_5720`) enumerates as a USB mass-storage CD-ROM.
+The USB hot-plug check (`timer3_Tick`) only knew four older VID/PIDs, so any USB change event closed
+this reader and never reopened it. `0483:5720` was added.
+
+While testing, the reader could not be opened at all; the cause was **Windows Defender blocking
+access** to it, not the code or the SDK. Allowing it in Defender fixed it (see README → Troubleshooting).
+
+### 4. Secure WebSocket (`TlsForwarder.cs`)
+
+SuperSocket 1.6 cannot serve modern TLS: its only TLS-enabling settings (`Tls`, `Ssl3`, `Default`)
+limit the handshake to TLS 1.0, which current browsers refuse, and `Tls12` makes it silently fall back
+to plain TCP. Instead, `TlsForwarder` listens on `127.0.0.1:21188`, performs the TLS handshake with
+`SslStream` (TLS 1.2 and 1.3, 10 s handshake timeout) and relays the decrypted stream to the plain
+`ws://` listener. The WebSocket and fingerprint code is untouched; `ws://` keeps working.
+
+### 5. TLS certificate (`CertificateManager.cs`, new)
+
+- A one-off root CA (`CN=BioWebServer Local Root`, CA, path length 0) signs a server certificate
+  (`CN=localhost, O=BioWebServer`; SAN `localhost`, `127.0.0.1`, `::1`; server-auth EKU; not a CA;
+  5 years). The root's private key is discarded, so the trusted root cannot sign anything else.
+- Stored in `%ProgramData%\BioWebServer\Certificates` (PFX readable by Users because the app runs
+  unelevated, modifiable only by SYSTEM/Administrators); falls back to
+  `%LOCALAPPDATA%\BioWebServer\Certificates` when the app runs without the installer.
+- Root installed into LocalMachine\Root when elevated, otherwise CurrentUser\Root (Windows asks the
+  user to confirm). Renewed automatically when less than 30 days of validity remain.
+
+### 6. Command-line switches (`Program.cs`)
+
+`/generatecert` and `/removecert` create/trust and remove the certificate. They run before the
+single-instance check (so they work while the server is running, e.g. during upgrade/uninstall),
+return exit codes (0/1) and print to the console when started from one.
+
+### 7. Build (`BioWebServer.csproj`)
+
+- The FGTIT native SDK (`fpengine.dll`, `fpcore32.dll`, `fpspeed32.dll`, `nbis32.dll`, `winusb.dll`)
+  is kept in `BioWebServer/Native/` and copied next to the executable on build, so a clean clone builds
+  and runs. Build the **x86** configuration — the SDK is 32-bit.
+
+### 8. Installer (`setup.iss`, `tools/Get-DotNet48.ps1`)
+
+- Bundles the .NET Framework 4.8 offline installer in place of the .NET 4.0 one. It is not stored in
+  git (GitHub's 100 MB file limit); `tools/Get-DotNet48.ps1` downloads it from Microsoft and verifies
+  its SHA-256 and signature.
+- Detection uses the registry `Release` value ≥ 528040 (4.8); the old check accepted any 4.x.
+- .NET is installed in `PrepareToInstall`, before any file is copied: progress UI in normal installs,
+  silent with `/VERYSILENT`; exit codes 3010/1641 request a reboot at the end; other failures stop setup.
+- Runs `BioWebServer.exe /generatecert` after copying files and `/removecert` on uninstall.
+- Output renamed from `setup.exe` to `BioWebServer-Setup.exe`: Windows applies a compatibility shim to
+  executables named `setup.exe` that loads DLLs (e.g. `version.dll`) from the installer's folder, which
+  could be hijacked by a DLL placed next to the downloaded installer.
+
+### 9. Test page (`Test/test.html`)
+
+Uses `wss://localhost:21188/fps` when the page is served over https (or with `?wss=1`), otherwise
+`ws://127.0.0.1:21187/fps`.
+
+## Verification performed
+
+All tests used the x86 Release build, run unelevated, on Windows 11 with a `0483:5720` reader connected.
+
+| Test | Result |
+|---|---|
+| Server starts; status window shows ws + wss listening and "Fingerprint Device Ready!"; tray icon present | ✔ |
+| `ws://127.0.0.1:21187/fps`: `match` → reply `workmsg 9` | ✔ |
+| 2.7 KB message accepted (above the old 1 KB limit) | ✔ |
+| `capture` → `workmsg 2` (place finger) → `workmsg 8` after 10 s with no finger | ✔ (ws and wss) |
+| `wss://localhost:21188` and `wss://127.0.0.1:21188` with strict certificate validation against the Windows store | ✔ trusted |
+| TLS 1.2 and 1.3 negotiated; TLS 1.0 refused | ✔ |
+| `/generatecert` (elevated): exit 0, files + ACL created, root in LocalMachine\Root without private key | ✔ |
+| Clean build copies the SDK DLLs from `Native/` | ✔ |
+| Installer compiles with Inno Setup 6.7.3 (`BioWebServer-Setup.exe`, ~120 MB) | ✔ |
+
+**Not yet verified:** enrol/capture with a real finger through the upgraded build, a browser page over
+`wss://`, running `BioWebServer-Setup.exe` (install, .NET install on a machine without 4.8, uninstall
+removing the certificate).
+
+## Upgrading an existing installation
+
+1. Exit the running server (**File → Exit** in the status window).
+2. Run `BioWebServer-Setup.exe` as administrator. It installs over `C:\Program Files (x86)\FGTIT\`,
+   installs .NET 4.8 if needed and creates/trusts the certificate.
+3. Reboot if setup asks (only when .NET 4.8 was installed and needs it).
+4. Start the server and confirm the status window shows both listeners and "Fingerprint Device Ready!".
+5. Point web pages served over https at `wss://localhost:21188/fps`.
+
+Rollback: run `BioWebServer.exe /removecert` as administrator, uninstall, then reinstall the previous
+version.
+
+## Open items
+
+- **Security:** add an `Origin` allow-list for WebSocket connections; keep per-client state instead of
+  replying to the last sender and sharing match buffers; serialise SDK calls across threads.
+- Remaining installer warnings from the original script: `{pf}` → `{commonpf}`, unreachable
+  `OnlyBelowVersion: 0,6.1` on the desktop-icon task, `[UninstallRun]` CasPol entry without
+  `RunOnceId` (CasPol has no effect on .NET 4 and can be removed).

@@ -1,0 +1,17 @@
+# Build output
+bin/
+obj/
+Debug/
+Release/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.VC.db
+*.VC.opendb
+
+# Installers and large binaries (not stored in git; see README)
+*.exe
+!tools/*.exe
+*.download

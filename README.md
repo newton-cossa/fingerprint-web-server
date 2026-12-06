@@ -1,0 +1,273 @@
+# Fingerprint Web Server (BioWebServer)
+
+A Windows tray application that lets a web page use a USB fingerprint reader. It runs a local
+WebSocket server that the browser talks to, and drives the reader through the FGTIT fingerprint SDK.
+
+## About this repository
+
+**BioWebServer was created by [FGTIT](http://www.fgtit.com)** (© FGTIT 2009–2016) and distributed with
+their USB fingerprint readers. This repository is an **unofficial, upgraded version** of that program.
+It is not affiliated with or endorsed by FGTIT.
+
+The first commit is FGTIT's original source exactly as distributed; everything after it is the
+upgrade, so the original work and the changes stay clearly separated (`git log`, `git diff`).
+
+**Why it was upgraded:** the original only speaks plain `ws://`, which browsers block from pages served
+over https, so it could not be used from a modern web application. Making it work also turned up
+several bugs: replies lost for newly connected clients, a 1 KB message limit, a newer reader model being
+disconnected on every USB event, and an installer shipping .NET 4.0 for an app that needs 4.8.
+The upgrade adds `wss://` with a locally trusted certificate, fixes those bugs and modernises the
+build and installer, while keeping the original JSON protocol unchanged.
+Details: [UPGRADE.md](UPGRADE.md).
+
+```
+Browser (JavaScript)
+   │  ws://127.0.0.1:21187/fps     (plain)
+   │  wss://localhost:21188/fps    (TLS — use from https:// pages)
+   ▼
+BioWebServer.exe  (WinForms tray app, .NET Framework 4.8, x86)
+   │  SuperWebSocket 0.10 / SuperSocket 1.6  +  TlsForwarder (TLS 1.2/1.3)
+   ▼
+fpengine.dll / fpcore32.dll / fpspeed32.dll / nbis32.dll  (FGTIT SDK, 32-bit native)
+   ▼
+USB fingerprint reader
+```
+
+---
+
+## Requirements
+
+| | |
+|---|---|
+| OS | Windows 10 / 11 (x86 or x64) |
+| Runtime | .NET Framework 4.8 (bundled in the installer; already present on Windows 10 1903+ and Windows 11) |
+| Reader | FGTIT USB reader. Recognised USB IDs: `2009:7638`, `2109:7638`, `2109:7368`, `0453:9005`, `0483:5720` (BR_Micro "FGTIT usb module", shows up as a CD-ROM drive) |
+| Build | Visual Studio 2017+ (MSBuild) with .NET Framework 4.8 targeting pack; Inno Setup 6 for the installer |
+
+---
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `BioWebServer/` | C# project (`BioWebServer.csproj`) |
+| `BioWebServer/Form1.cs` | WebSocket server, command handling, device polling, auto-run, USB hot-plug |
+| `BioWebServer/TlsForwarder.cs` | TLS 1.2/1.3 front end for `wss://`, relays to the `ws://` listener |
+| `BioWebServer/CertificateManager.cs` | Creates/installs/removes the local TLS certificate |
+| `BioWebServer/fpengine.cs` | P/Invoke declarations for the FGTIT SDK |
+| `BioWebServer/usbdevice.cs` | WMI lookup of USB readers by VID/PID |
+| `BioWebServer/Program.cs` | Entry point, `/generatecert` and `/removecert` switches |
+| `BioWebServer/Reference/` | Managed dependencies (SuperSocket, SuperWebSocket, log4net, …) |
+| `BioWebServer/Native/` | FGTIT fingerprint SDK (32-bit native DLLs), copied next to the exe on build |
+| `Test/test.html` | Browser test page |
+| `setup.iss` | Inno Setup installer script |
+| `tools/Get-DotNet48.ps1` | Downloads and verifies the .NET Framework 4.8 offline installer bundled into setup |
+| `LICENSE`, `THIRD-PARTY-NOTICES.md` | Licensing (see [License](#license)) |
+
+---
+
+## Building
+
+Always build the **x86** configuration — the SDK DLLs are 32-bit and will not load in a 64-bit process
+(the `AnyCPU` configuration does not work).
+
+### 1. Application
+
+From Visual Studio: open `BioWebServer.sln`, select **Release | x86**, Build.
+
+From the command line (PowerShell):
+
+```powershell
+$msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
+    -latest -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
+& $msbuild BioWebServer\BioWebServer.csproj /p:Configuration=Release /p:Platform=x86 /v:minimal
+```
+
+Output: `BioWebServer\bin\x86\Release\`. The native SDK DLLs from `BioWebServer\Native\` are copied
+there automatically.
+
+> If the build fails with *"MSB3821: Couldn't process file … due to its being in the Internet or
+> Restricted zone"*, the source files still carry the mark of the web from the zip they came from.
+> Unblock them: `Get-ChildItem BioWebServer -Recurse | Unblock-File`.
+
+### 2. Installer
+
+Install Inno Setup 6 once (`winget install JRSoftware.InnoSetup`), then from the repository root:
+
+```powershell
+.\tools\Get-DotNet48.ps1     # once: downloads ndp48-x86-x64-allos-enu.exe (~116 MB) and verifies it
+& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" setup.iss
+```
+
+(If Inno Setup was installed for all users, ISCC is in `C:\Program Files (x86)\Inno Setup 6\`.)
+
+Output: `BioWebServer-Setup.exe` in the repository root (~120 MB, most of it the .NET 4.8 installer).
+Build the application (step 1) first — the installer packages `BioWebServer\bin\x86\Release\`.
+
+---
+
+## Installing
+
+Run `BioWebServer-Setup.exe` as administrator. It:
+
+1. Installs .NET Framework 4.8 if it is missing (asks for a reboot at the end if .NET needs one).
+2. Copies the application to `C:\Program Files (x86)\FGTIT\`.
+3. Runs `BioWebServer.exe /generatecert` to create the local TLS certificate and trust it machine-wide.
+4. Optionally starts the server and opens the test page.
+
+Silent install: `BioWebServer-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`
+
+On first start the application adds itself to `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
+(toggle with **File → Auto Run** in the status window).
+
+Uninstalling (Apps & features, or `unins000.exe` in the install folder) also removes the certificate.
+
+---
+
+## Running
+
+`BioWebServer.exe` starts minimised to the system tray (click the icon to show/hide the status
+window). Only one instance can run at a time. On startup the status window should show:
+
+```
+WebSocket Server Listening on ws://127.0.0.1:21187/fps
+Secure WebSocket Listening on wss://localhost:21188/fps
+Fingerprint Device Ready!
+Fingerprint Server Ready!
+```
+
+Status window menu: **File → Auto Run / Exit**, **Device → Reopen Device / Close Device /
+Device Image Config …**. Closing the window only hides it; use **File → Exit** to stop the server.
+
+Both endpoints listen on the loopback interface only — they are not reachable from other machines.
+
+### Command-line switches (run as administrator)
+
+| Switch | Effect |
+|---|---|
+| `/generatecert` | Create the TLS certificate (if missing or expiring) and add its root to *Trusted Root Certification Authorities* (LocalMachine). Exit code 0 = OK, 1 = error. |
+| `/removecert` | Remove the root from the trust stores and delete the certificate files. |
+
+These work even while the server is running.
+
+---
+
+## Using it from a web page
+
+```javascript
+// https:// pages must use wss:// (browsers block ws:// from secure pages)
+const url = location.protocol === "https:" ? "wss://localhost:21188/fps"
+                                           : "ws://127.0.0.1:21187/fps";
+const ws = new WebSocket(url);
+
+ws.onmessage = (e) => {
+  const m = JSON.parse(e.data);   // { workmsg, retmsg, data1, data2, image }
+  switch (m.workmsg) {
+    case 2: console.log("Place finger"); break;
+    case 3: console.log("Lift finger"); break;
+    case 7: img.src = "data:image/png;base64," + m.image; break;
+    case 5: if (m.retmsg === 1) saveTemplate(m.data1, m.data2); break;   // capture done
+    case 6: if (m.retmsg === 1) saveTemplate(m.data1, m.data2); break;   // enrol done
+    case 9: console.log("Match score", m.retmsg); break;
+    case 8: console.log("Timed out"); break;
+  }
+};
+
+ws.onopen = () => ws.send(JSON.stringify({ cmd: "capture", data1: "", data2: "" }));
+```
+
+`Test/test.html` is a complete example. Open it from a file for `ws://`; add `?wss=1` to the URL to
+test `wss://`.
+
+### Commands (client → server)
+
+Send JSON `{"cmd": "...", "data1": "...", "data2": "..."}`. Responses go to the client that sent the
+most recent command.
+
+| `cmd` | Purpose | `data1` / `data2` |
+|---|---|---|
+| `enrol` | Enrol a template (finger placed several times) | — |
+| `capture` | Capture one template | — |
+| `setdata` | Load template(s) into the match buffers | base64 templates; a field is used only if longer than 100 characters |
+| `match` | Match buffer 1 against buffer 2 (optionally setting them first, as `setdata`) | as `setdata` |
+| `wsqimage` | Return the last captured image as WSQ | — |
+| `opendevice` | Close and reopen the reader | — |
+
+The bare strings `enrol` and `capture` are also accepted.
+
+### Messages (server → client)
+
+JSON `{"workmsg": n, "retmsg": n, "data1": "...", "data2": "...", "image": "..."}`. Unused fields are
+the string `"null"`.
+
+| `workmsg` | Meaning | Payload |
+|---|---|---|
+| 1 | Device status (reader not open/linked) | — |
+| 2 | Place finger | — |
+| 3 | Lift finger | — |
+| 5 | Capture finished | `retmsg` 1 = OK; `data1` = template (standard format, base64), `data2` = ISO template (base64) |
+| 6 | Enrol finished | as 5 |
+| 7 | New image | `image` = PNG (base64) |
+| 8 | Timeout (no finger within ~10 s) | — |
+| 9 | Match result | `retmsg` = score |
+| 10 | WSQ image | `image` = WSQ (base64) |
+
+---
+
+## TLS certificate
+
+`wss://` uses a certificate created on the machine itself:
+
+- A one-off root CA (`CN=BioWebServer Local Root`) signs a server certificate for
+  `localhost`, `127.0.0.1` and `::1`, then the root's private key is discarded. Only the root's
+  public certificate goes into Trusted Root, so it cannot sign anything else.
+- Files: `C:\ProgramData\BioWebServer\Certificates\` (`biowebserver.pfx`, `biowebserver-root.cer`).
+  The PFX is readable by Users (the app runs unelevated) and writable only by SYSTEM/Administrators.
+- Valid 5 years; renewed automatically when less than 30 days remain (needs admin to trust the new
+  root machine-wide; otherwise Windows asks the user to confirm a per-user root).
+- If the installer never ran, the app creates the certificate itself under
+  `%LOCALAPPDATA%\BioWebServer\Certificates\` and Windows asks the user once to trust it.
+
+Chrome, Edge and Firefox (with its default *enterprise roots* setting on Windows) trust it through the
+Windows certificate store.
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause / fix |
+|---|---|
+| Status shows **Open Device Fail!** | Reader not connected, in use by another program, or **blocked by the antivirus**. Windows Defender has been seen blocking the SDK's access to the reader — allow BioWebServer / the reader in Defender, then use **Device → Reopen Device**. Check the reader appears in Device Manager (CD-ROM drive "FGTIT usb module" or a USB device with one of the IDs above). |
+| Messages always `workmsg: 1` | The reader is not open — see above. |
+| A second copy does nothing | Only one instance can run (single-instance lock). Exit the running one first (**File → Exit**). |
+| **WebSocket Server Start Fail!** | Port 21187 is in use, usually by another BioWebServer (e.g. the installed copy while running a dev build). |
+| **Secure WebSocket (wss) disabled** | No usable certificate. Run `BioWebServer.exe /generatecert` as administrator. |
+| Browser: wss connection fails / certificate error | Root not trusted. Run `/generatecert` as administrator, restart the browser. Check `certlm.msc` → Trusted Root → *BioWebServer Local Root*. |
+| https:// page cannot connect to `ws://` | Expected (mixed content). Use `wss://localhost:21188/fps`. |
+| App crashes on start with `BadImageFormatException` / DLL not found | Built as AnyCPU/x64, or SDK DLLs missing next to the exe. Build **x86** and copy the SDK DLLs. |
+
+Diagnostic output from SuperSocket goes to stdout. To see it, start the exe with output redirected,
+e.g. `Start-Process .\BioWebServer.exe -RedirectStandardOutput out.txt`.
+
+---
+
+## Known limitations
+
+- **No Origin check:** any web page open in the user's browser can connect to the local server and
+  start a capture. Add an `Origin` allow-list before deploying where untrusted sites are browsed.
+- **One active client:** replies go to the client that sent the last command; match buffers are
+  shared between clients. Use one page/tab at a time.
+- WebSocket handlers and the device-polling timer call the SDK from different threads without a lock.
+- `wsqimage` assumes a 256×288 image regardless of the configured image format.
+- Logging goes to stdout only (not to a file).
+
+---
+
+## License
+
+- **Original BioWebServer source and the FGTIT SDK binaries** (`BioWebServer/Native/*.dll`):
+  © FGTIT. They were distributed without a license file; all rights remain with FGTIT. They are
+  included here, with attribution, so the upgrade can be built and reviewed. If you are the rights
+  holder and want them removed or relicensed, please open an issue.
+- **Changes and additions made in this repository** (every commit after the first): [MIT](LICENSE).
+- **Third-party components** keep their own licenses — see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

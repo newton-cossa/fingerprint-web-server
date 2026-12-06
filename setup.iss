@@ -2,6 +2,7 @@
 #define MyAppTest "Fingerprint Web Test"
 #define MyAppVersion "1.1"
 #define IncludeFramework true
+#define DotNetInstaller "ndp48-x86-x64-allos-enu.exe"
 #define IsExternal ""
 #define MyAppPublisher "FGTIT"
 #define MyAppURL "http://www.fgtit.com"
@@ -28,7 +29,7 @@ Compression=none
 WizardImageFile=WizardImage.bmp
 WizardSmallImageFile=WizardSmallImage.bmp
 PrivilegesRequired=admin
-OutputBaseFilename=setup
+OutputBaseFilename=BioWebServer-Setup
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -60,7 +61,7 @@ Source: ".\Test\test.html"; DestDir: "{app}\test"; Flags: ignoreversion
 Source: ".\Test\jquery-1.3.2.min.js"; DestDir: "{app}\test"; Flags: ignoreversion
 
 #if IncludeFramework
-Source: ".\dotNetFx40_Full_x86_x64.exe"; DestDir: "{tmp}"; Flags: ignoreversion {#IsExternal}; Check: NeedsFramework
+Source: ".\{#DotNetInstaller}"; Flags: dontcopy
 #endif
 ; 注意: 不要在任何共享系统文件上使用“Flags: ignoreversion”
 
@@ -71,46 +72,63 @@ Name: "{group}\{#MyAppTest}"; Filename: "{app}\Test\test.html"
 ;Name: "{commondesktop}\{#MyAppTest}"; Filename: "{app}\Test\test.html"; Tasks: desktopicon
 
 [Run]
-#if IncludeFramework
-Filename: {tmp}\dotNetFx40_Full_x86_x64.exe; Parameters: "/q:a /c:""install /l /q"""; WorkingDir: {tmp}; Flags: skipifdoesntexist; StatusMsg: "Installing .NET Framework if needed"
-#endif
 Filename: {win}\Microsoft.NET\Framework\v4.0.30319\CasPol.exe; Parameters: "-q -machine -remgroup ""{#MyAppName}"""; WorkingDir: {tmp}; Flags: skipifdoesntexist runhidden; StatusMsg: "Setting Program Access Permissions..."
 Filename: {win}\Microsoft.NET\Framework\v4.0.30319\CasPol.exe; Parameters: "-q -machine -addgroup 1.2 -url ""file://{app}/*"" FullTrust -name ""{#MyAppName}"""; WorkingDir: {tmp}; Flags: skipifdoesntexist runhidden; StatusMsg: "Setting Program Access Permissions..."
+Filename: "{app}\{#MyAppExeName}"; Parameters: "/generatecert"; WorkingDir: "{app}"; Flags: runhidden waituntilterminated; StatusMsg: "Creating local TLS certificate for wss://..."
 
 Filename: "{app}\{#MyAppExeName}";WorkingDir:{app}; Description: "Run Server";Flags: nowait postinstall skipifsilent
 Filename: "{app}\Test\test.html";WorkingDir:{app}\test; Description: "View Test";Flags: nowait postinstall skipifsilent shellexec
 
 [UninstallRun]
 Filename: {win}\Microsoft.NET\Framework\v4.0.30319\CasPol.exe; Parameters: "-q -machine -remgroup ""{#MyAppName}"""; Flags: skipifdoesntexist runhidden;
+Filename: "{app}\{#MyAppExeName}"; Parameters: "/removecert"; WorkingDir: "{app}"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveTlsCert"
 
 [code]
-// Indicates whether .NET Framework 2.0 is installed.
-function IsDotNET40Detected(): boolean;
+// The app targets .NET Framework 4.8 (Release key >= 528040). Windows 10 1903+ and Windows 11 already have it.
 var
-    success: boolean;
-    install: cardinal;
+  DotNetNeedsRestart: Boolean;
+
+function IsDotNet48Installed(): Boolean;
+var
+  Release: Cardinal;
 begin
-    success := RegQueryDWordValue(HKLM, 'SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full', 'Install', install);
-     //success := RegQueryDWordValue(HKLM, 'SOFTWARE\Microsoft\NET Framework Setup\NDP\v2.0.50727', 'Install', install);
-    Result :=  success and (install = 1);
+  Result := RegQueryDWordValue(HKLM, 'SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full', 'Release', Release)
+            and (Release >= 528040);
 end;
 
-//RETURNS OPPOSITE OF IsDotNet20Detected FUNCTION
-//Remember this method from the Files section above
-function NeedsFramework(): Boolean;
+// Runs before any file is copied, so [Run] entries (e.g. /generatecert) can rely on .NET 4.8.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+  Params: String;
 begin
-  Result := (IsDotNET40Detected = false);
+  Result := '';
+#if IncludeFramework
+  if not IsDotNet48Installed() then
+  begin
+    WizardForm.PreparingLabel.Caption := 'Installing Microsoft .NET Framework 4.8. This can take several minutes...';
+    WizardForm.PreparingLabel.Visible := True;
+    ExtractTemporaryFile('{#DotNetInstaller}');
+    if WizardSilent() then
+      Params := '/q /norestart'
+    else
+      Params := '/passive /norestart /showrmui';
+    if not Exec(ExpandConstant('{tmp}\{#DotNetInstaller}'), Params, '', SW_SHOW, ewWaitUntilTerminated, ResultCode) then
+      Result := '.NET Framework 4.8 setup could not be started: ' + SysErrorMessage(ResultCode)
+    else if (ResultCode = 3010) or (ResultCode = 1641) then
+      DotNetNeedsRestart := True          // installed, reboot required to finish
+    else if ResultCode <> 0 then
+      Result := '.NET Framework 4.8 installation failed (error code ' + IntToStr(ResultCode) + ').' + #13#10 +
+                'Install it from https://dotnet.microsoft.com/download/dotnet-framework/net48 and run this setup again.';
+  end;
+#endif
+  if (Result = '') and (not DotNetNeedsRestart) and (not IsDotNet48Installed()) then
+    Result := 'This program requires Microsoft .NET Framework 4.8.';
 end;
 
-
-
-function GetCustomSetupExitCode(): Integer;
+function NeedRestart(): Boolean;
 begin
-  if (IsDotNET40Detected = false) then
-    begin
-      MsgBox('.NET Framework Install Fail!',mbError, MB_OK);
-      result := -1
-    end
+  Result := DotNetNeedsRestart;
 end;
 
 //卸载程序

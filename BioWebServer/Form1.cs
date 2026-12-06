@@ -93,8 +93,7 @@ namespace BioWebServer
             mFPMessage = new FPMessage();
             mFPMMatchBuffer = new FPMMatchBuffer();
 
-            this.Setup();
-            this.mWebSocketServer.Start();
+            StartWebSocketServer();
             //this.notifyIcon1.ShowBalloonTip(1000,"Fingerprint Web Server","Runing",ToolTipIcon.Info);
 
             if(fpengine.OpenDevice(0, 0, 0) == 1)
@@ -128,35 +127,101 @@ namespace BioWebServer
         private void Form1_FormClosed(object sender, FormClosedEventArgs e)
         {
             //fpengine.CloseDevice();
-            this.mWebSocketServer.Stop();
+            if (this.mTlsForwarder != null)
+                this.mTlsForwarder.Dispose();
+            if (this.mWebSocketServer != null)
+                this.mWebSocketServer.Stop();
+            if (this.mCertificate != null)
+                this.mCertificate.Dispose();
         }
 
-        protected void Setup(WebSocketServer websocketServer, Action<ServerConfig> configurator)
+        // Clients connect to ws://127.0.0.1:21187/fps or wss://localhost:21188/fps
+        // (SuperWebSocket accepts any path).
+        public const int WebSocketPort = 21187;
+        public const int SecureWebSocketPort = 21188;
+
+        private System.Security.Cryptography.X509Certificates.X509Certificate2 mCertificate;
+        private TlsForwarder mTlsForwarder;
+
+        /// <summary>
+        /// Configures the WebSocket server in code (there is no &lt;superSocket&gt; section in App.config,
+        /// so BootstrapFactory cannot be used). SuperSocket serves plain ws://; wss:// is handled by
+        /// TlsForwarder in front of it. Returns false if setup fails.
+        /// </summary>
+        private bool Setup()
         {
+            var server = new WebSocketServer();
+            server.NewMessageReceived += new SessionHandler<WebSocketSession, string>(mWebSocketServer_NewMessageReceived);
+            server.NewSessionConnected += new SessionHandler<WebSocketSession>(mWebSocketServer_NewSessionConnected);
+            server.SessionClosed += new SessionHandler<WebSocketSession, SuperSocket.SocketBase.CloseReason>(mWebSocketServer_SessionClosed);
+            server.NewDataReceived += new SessionHandler<WebSocketSession, byte[]>(mWebSocketServer_NewDataReceived);
+
             var rootConfig = new RootConfig { DisablePerformanceDataCollector = true };
-            websocketServer.NewSessionConnected += new SessionHandler<WebSocketSession>(mWebSocketServer_NewSessionConnected);
-            websocketServer.SessionClosed += new SessionHandler<WebSocketSession, SuperSocket.SocketBase.CloseReason>(mWebSocketServer_SessionClosed);
-            websocketServer.NewDataReceived += new SessionHandler<WebSocketSession, byte[]>(mWebSocketServer_NewDataReceived);
+            var config = new ServerConfig
+            {
+                Name = "BioWebServer",
+                Ip = "127.0.0.1",                 // loopback only: the browser on this PC is the only client
+                Port = WebSocketPort,
+                MaxConnectionNumber = 100,
+                MaxRequestLength = 1024 * 1024,   // base64 templates/images exceed the 1 KB default
+                ReceiveBufferSize = 64 * 1024,
+                SendBufferSize = 64 * 1024
+            };
 
-            var config = new ServerConfig();
-            configurator(config);
+            if (!server.Setup(rootConfig, config, null, null, new ConsoleLogFactory(), null, null))
+                return false;
 
-            var ret = websocketServer.Setup(rootConfig, config, null, null, new ConsoleLogFactory(), null, null);
-            
-            mWebSocketServer = websocketServer;
+            mWebSocketServer = server;
+            return true;
         }
 
-        public virtual void Setup()
+        private void StartWebSocketServer()
         {
-            Setup(new WebSocketServer(), c =>
+            try
             {
-                c.Name = "Fingerprint Server";
-                c.Port = 21187;
-                c.Ip = "127.0.0.1";
-                c.MaxConnectionNumber = 100;
-            });
+                if (!Setup())
+                {
+                    AppendStatus("WebSocket Server Setup Fail!");
+                    return;
+                }
+                if (!mWebSocketServer.Start())
+                {
+                    AppendStatus("WebSocket Server Start Fail! (port " + WebSocketPort + " in use?)");
+                    return;
+                }
+                AppendStatus("WebSocket Server Listening on ws://127.0.0.1:" + WebSocketPort + "/fps");
+                StartSecureWebSocket();
+            }
+            catch (Exception ex)
+            {
+                AppendStatus("WebSocket Server Error: " + ex.Message);
+            }
+        }
 
-            mWebSocketServer.NewMessageReceived += new SessionHandler<WebSocketSession, string>(mWebSocketServer_NewMessageReceived);
+        /// <summary>wss:// on SecureWebSocketPort, relayed to the ws:// listener. Optional: ws:// keeps working without it.</summary>
+        private void StartSecureWebSocket()
+        {
+            mCertificate = CertificateManager.GetServerCertificate(AppendStatus);
+            if (mCertificate == null)
+            {
+                AppendStatus("Secure WebSocket (wss) disabled: no TLS certificate");
+                return;
+            }
+
+            var forwarder = new TlsForwarder(
+                mCertificate,
+                new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, SecureWebSocketPort),
+                new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, WebSocketPort),
+                msg => this.BeginInvoke(new Action(() => AppendStatus(msg))));
+            if (forwarder.Start())
+            {
+                mTlsForwarder = forwarder;
+                AppendStatus("Secure WebSocket Listening on wss://localhost:" + SecureWebSocketPort + "/fps");
+            }
+            else
+            {
+                AppendStatus("Secure WebSocket (wss) disabled: port " + SecureWebSocketPort + " in use?");
+            }
         }
 
 
@@ -278,6 +343,9 @@ namespace BioWebServer
 
         private void SendNetMessage(int workmsg,int retmsg,byte[] data1,byte[] data2,byte [] image)
         {
+            if (mWebSocketServer == null || mWebSocketServer.State != ServerState.Running)
+                return;
+
             mFPMessage.workmsg = workmsg;
             mFPMessage.retmsg = retmsg;
             //mFPMessage.data1 = data1;
@@ -313,18 +381,14 @@ namespace BioWebServer
                 sendSession.Send(cmd);
             }
             */
-            //指定
-            ///*
-            foreach (var sendSession in mWebSocketServer.GetAllSessions())
-            {
-                if (sendSession.SessionID.Equals(mSessionID))
-                {
-                    //sendSession.Send(jsonhelper.stringify(mFPMessage));
-                    sendSession.Send(cmd);
-                    break;
-                }
-            }
-            //*/
+            //指定 (send to the session that issued the last command)
+            // GetAllSessions() returns a periodically refreshed snapshot that does not yet contain
+            // a just-connected client, so look the session up in the live table instead.
+            if (String.IsNullOrEmpty(mSessionID))
+                return;
+            var sendSession = mWebSocketServer.GetSessionByID(mSessionID);
+            if (sendSession != null && sendSession.Connected)
+                sendSession.Send(cmd);
         }
                         
 
@@ -725,6 +789,11 @@ namespace BioWebServer
             {
                 ishave = true;
             }
+            else if (USB.IsUsbDevice(0x0483, 0x5720))
+            {
+                // FGTIT "usb module" (BR_Micro) that enumerates as a USB mass-storage CD-ROM
+                ishave = true;
+            }
             if (ishave)
             {
                 if (!IsOpen)
@@ -778,3 +847,4 @@ namespace BioWebServer
         }
     }
 }
+

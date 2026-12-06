@@ -10,7 +10,10 @@
 
             // test if the browser supports web sockets
             if ("WebSocket" in window) {
-                connect("ws://127.0.0.1:21187/fps");
+                // Pages served over https must use wss:// (browsers block ws:// from secure pages).
+                // ?wss=1 forces wss:// for testing from a local file.
+                var secure = location.protocol === "https:" || /[?&]wss=1/.test(location.search);
+                connect(secure ? "wss://localhost:21188/fps" : "ws://127.0.0.1:21187/fps");
             } else {
                 $('#es').val('Browser does not support!');
             };
