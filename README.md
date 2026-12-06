@@ -219,13 +219,13 @@ the string `"null"`.
 
 | `workmsg` | Meaning | Payload |
 |---|---|---|
-| 1 | Device status (reader not open/linked) | — |
+| 1 | Device status (reader not open/linked; sent at once for `enrol`/`capture` when the reader cannot be opened) | — |
 | 2 | Place finger | — |
 | 3 | Lift finger | — |
 | 5 | Capture finished | `retmsg` 1 = OK; `data1` = template (standard format, base64), `data2` = ISO template (base64) |
 | 6 | Enrol finished | as 5 |
 | 7 | New image | `image` = PNG (base64) |
-| 8 | Timeout (no finger within ~10 s) | — |
+| 8 | Timeout (no finger within ~10 s, or the reader stopped answering: see *Reader recovery*) | — |
 | 9 | Match result | `retmsg` = score |
 | 10 | WSQ image | `image` = WSQ (base64) |
 | 11 | Reader state (reply to `status`) | `retmsg` 1 = open and ready, 2 = connected but not open (e.g. closed from the tray), 0 = not connected. Servers before this version do not answer `status`. |
@@ -266,6 +266,33 @@ active list at startup.
 - Entry format: `scheme://host` (default port only), `scheme://host:port`, `scheme://host:*` (any
   port), `null` (pages opened from a file, also sandboxed frames: avoid), `*` (anything).
 - Connections without an Origin header (local programs, not browsers) are always allowed.
+
+## Reader recovery
+
+After sleep, a long idle period or a USB power-saving reset, the reader handle can become invalid
+while the reader still looks connected. The server recovers without unplugging the reader:
+
+- **After any USB change** it closes and reopens the reader (also when it was open: Windows can reset
+  the reader faster than the 2 s check), and **after the computer resumes from sleep**.
+- **Before `enrol`/`capture`**, if the reader is closed, or has not been used for
+  `ReaderIdleReopenMinutes` (default 10), it is reopened first. If it still cannot be opened the page
+  gets `workmsg` 1 at once.
+- **Watchdog:** if the reader sends nothing for `ReaderWatchdogSeconds` (default 15) during an
+  enrol/capture, the server reopens it and sends `workmsg` 8 (timeout); the page can retry.
+- Automatic reopens wait until a running operation ends. Each reopen is logged with its reason.
+
+Both values can be changed in `BioWebServer.exe.config` (0 turns the feature off; restart the server):
+`<appSettings><add key="ReaderWatchdogSeconds" value="15" /><add key="ReaderIdleReopenMinutes" value="10" /></appSettings>`
+
+If the reader still drops after sleep, turn off USB power saving for it (IT, as administrator):
+Device Manager → the reader (or its *USB Root Hub*) → Power Management → clear *Allow the computer to
+turn off this device to save power*; or for the whole power plan:
+
+```powershell
+powercfg /SETACVALUEINDEX SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0
+powercfg /SETDCVALUEINDEX SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0
+powercfg /SETACTIVE SCHEME_CURRENT
+```
 - With a restricted list, the bundled `Test/test.html` opened from disk (origin `null`) is refused;
   serve it from an allowed origin, e.g. `python -m http.server` on localhost.
 ## Troubleshooting
@@ -275,6 +302,7 @@ active list at startup.
 | Log shows **Could not open the fingerprint device** | Reader not connected, in use by another program, or **blocked by Windows Defender**. Check the reader appears in Device Manager (CD-ROM drive "FGTIT usb module" or a USB device with one of the IDs above). |
 | Windows Security: **Protected memory access blocked** for `BioWebServer.exe` on `\Device\CdRomN` (blocked by **Controlled folder access**) | The reader appears as a CD-ROM drive and Defender's ransomware protection blocks raw access to it from apps it does not know. Setup allows the installed `BioWebServer.exe` (by full path) and uninstall removes the entry. For a copy elsewhere (e.g. a build folder), click **Allow on device** or run as administrator `Add-MpPreference -ControlledFolderAccessAllowedApplications "<full path>\BioWebServer.exe"`, then **Device → Reopen device**. If Defender is managed by Intune/Group Policy and local entries are not merged, add the path in the policy. |
 | Messages always `workmsg: 1` | The reader is not open — see above. |
+| Reader stops answering after sleep or idle; works again after replugging the USB | Should recover by itself (see *Reader recovery*; the log shows "reopening the reader"). If not, turn off USB power saving for the reader. |
 | A second copy does nothing | Only one instance can run (single-instance lock). Exit the running one first (**File → Exit**). |
 | **WebSocket Server Start Fail!** | Port 21187 is in use, usually by another BioWebServer (e.g. the installed copy while running a dev build). |
 | **Secure WebSocket (wss) disabled** | No usable certificate. Run `BioWebServer.exe /generatecert` as administrator. |
@@ -313,7 +341,8 @@ Keep the `AppId` in `setup.iss` unchanged if an edition should upgrade existing 
 - **One operation at a time:** while a `capture`/`enrol` is waiting for a finger, a new `capture` gets
   no new "place finger" message. Wait for the result (`workmsg` 5/6) or the timeout (`workmsg` 8)
   before starting another. (Behaviour of the original SDK integration.)
-- WebSocket handlers and the device-polling timer call the SDK from different threads without a lock.
+- `match`, `setdata` and `wsqimage` call the SDK from the WebSocket thread without a lock (enrol,
+  capture and reopen run on the UI thread).
 - `wsqimage` assumes a 256×288 image regardless of the configured image format.
 - Logging goes to stdout only (not to a file).
 

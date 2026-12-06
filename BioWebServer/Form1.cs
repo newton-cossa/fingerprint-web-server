@@ -158,6 +158,7 @@ namespace BioWebServer
             }
 
             AppendStatus(L.T("LogServerReady"));            
+            StartReaderWatchdog();
             timer2.Enabled = true;
 
             //AppendStatus(Application.ExecutablePath);
@@ -289,13 +290,15 @@ namespace BioWebServer
             mSessionID = session.SessionID;
             try
             {
+                // enrol/capture run on the UI thread, where the reader is (re)opened and the SDK's
+                // messages are handled (Form1.Reader.cs)
                 if (e.Equals("enrol"))
                 {
-                    fpengine.EnrolFpChar();
+                    BeginInvoke((Action)(() => StartOperation(true)));
                 }
                 else if (e.Equals("capture"))
                 {
-                    fpengine.GenFpChar();
+                    BeginInvoke((Action)(() => StartOperation(false)));
                 }
                 else if (e.Equals("match"))
                 {
@@ -351,16 +354,17 @@ namespace BioWebServer
                     }
                     else if (fm.cmd.Equals("enrol"))
                     {
-                        fpengine.EnrolFpChar();
+                        BeginInvoke((Action)(() => StartOperation(true)));
                     }
                     else if (fm.cmd.Equals("capture"))
                     {
-                        fpengine.GenFpChar();
+                        BeginInvoke((Action)(() => StartOperation(false)));
                     }
                     else if (fm.cmd.Equals("opendevice"))
                     {
-                        // on the UI thread, like Device → Reopen device (the SDK reports to the window)
-                        BeginInvoke((Action)ReOpenDevice);
+                        // on the UI thread, like Device → Reopen device (the SDK reports to the window);
+                        // an explicit request also ends an operation that is still waiting
+                        BeginInvoke((Action)(() => { mBusy = false; mPendingReopen = null; ReOpenDevice("LogReopenRequested"); }));
                     }
                     else if (fm.cmd.Equals("wsqimage"))
                     {
@@ -497,6 +501,8 @@ namespace BioWebServer
         {
             int wm = fpengine.GetWorkMsg();
             int rm = fpengine.GetRetMsg();
+            if (wm != 0)
+                OnSdkMessage(wm); // watchdog bookkeeping (Form1.Reader.cs)
             switch (wm)
             {
                 case fpengine.FPM_DEVICE:
@@ -774,12 +780,19 @@ namespace BioWebServer
 
         private void reopenDeviceToolStripMenuItem_Click(object sender, EventArgs e)
         {
+            mBusy = false;
+            mPendingReopen = null;
             ReOpenDevice();
         }
 
-        private void ReOpenDevice()
+        /// <summary>Closes and reopens the reader (UI thread). reasonKey, if given, is logged first.</summary>
+        private void ReOpenDevice(string reasonKey = null, params object[] args)
         {
+            if (reasonKey != null)
+                AppendStatus(L.T(reasonKey, args));
             fpengine.CloseDevice();
+            IsOpen = false; // until it is opened and linked again
+            mLastOperation = DateTime.Now;
             if (fpengine.OpenDevice(0, 0, 0) == 1)
             {
                 if (fpengine.LinkDevice() == 1)
@@ -799,16 +812,26 @@ namespace BioWebServer
                 AppendStatus(L.T("LogOpenFail")); AppendStatus(L.T("LogOpenFailHint"));
             }
 
+            mLastReopen = DateTime.Now;
             AppendStatus(L.T("LogServerReady"));
         }
 
         protected override void DefWndProc(ref System.Windows.Forms.Message m)
         {
+            if (OnPowerBroadcast(ref m))
+            {
+                base.DefWndProc(ref m); // returns TRUE (allow) for the power event
+                return;
+            }
             switch (m.Msg)
             {
                 case WM_DEVICECHANGE:
                     {
-                        timer3.Enabled= true;
+                        // ignore the device changes that closing/opening the reader may cause itself,
+                        // so a reopen cannot trigger the next one
+                        if (!JustReopened())
+                            timer3.Enabled = true;
+                        base.DefWndProc(ref m);
                     }
                     break;
                 case WM_SESSIONNEW:
@@ -883,15 +906,17 @@ namespace BioWebServer
 
             Boolean ishave = IsReaderPresent();
             mReaderPresent = ishave;
+            bool resumed = mResumePending;
+            mResumePending = false;
             if (ishave)
             {
-                if (!IsOpen)
-                {
-                    ReOpenDevice();
-                }
+                // Reopen even when IsOpen: Windows may have reset the reader (USB selective suspend,
+                // resume from sleep) in less than this timer's 2 s, leaving the old handle invalid.
+                ReopenWhenIdle(resumed ? "LogReopenResume" : "LogReopenUsb");
             }
             else
             {
+                mPendingReopen = null;
                 if (IsOpen)
                 {
                     fpengine.CloseDevice();

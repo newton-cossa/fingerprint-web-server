@@ -163,6 +163,23 @@ other scheme or port, look-alike domains and `null` refused; no-Origin clients a
   `HKLM\SOFTWARE\FGTIT\BioWebServer\Language` for the app. `setup.iss` is now UTF-8 with BOM (the
   Chinese comments were translated). The extra uninstall confirmation was removed (Inno Setup already
   asks).
+
+### 13. Reader recovery after sleep, idle and USB resets (`Form1.Reader.cs`, new; `Form1.cs`)
+
+Symptom: after sleep or an idle period the reader stopped answering (no reply to `capture`) until the
+USB cable was unplugged and plugged in again. The reader was opened once at startup, and after a
+device change it was reopened only when `IsOpen` was false; a reset quicker than the 2 s check left
+an invalid handle with `IsOpen` still true, and nothing ever answered the page.
+
+- Every USB change reopens the reader if it is present (ignoring the changes in the 2 s after its own
+  reopen, so it cannot loop); `WM_POWERBROADCAST` resume does the same. These wait for a running
+  operation to end.
+- `enrol`/`capture` run on the UI thread: reopen first if the reader is closed or idle for
+  `ReaderIdleReopenMinutes` (10); if it still cannot be opened, reply `workmsg` 1 at once.
+- Watchdog: no SDK message for `ReaderWatchdogSeconds` (15) during an operation → reopen and reply
+  `workmsg` 8. `opendevice` and Device → Reopen end a waiting operation.
+- `ReOpenDevice` sets `IsOpen = false` until open and link succeed, and logs the reason.
+- README: *Reader recovery*, with the USB power-saving settings for IT.
 ## Verification performed
 
 All tests used the x86 Release build, run unelevated, on Windows 11 with a `0483:5720` reader connected.
