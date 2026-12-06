@@ -1,0 +1,3 @@
+# Store every file exactly as-is (no line-ending conversion).
+# The original sources use CRLF and some files use legacy encodings (e.g. setup.iss is GBK).
+* -text

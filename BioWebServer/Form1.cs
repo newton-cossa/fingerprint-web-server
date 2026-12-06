@@ -1,0 +1,780 @@
+﻿using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Data;
+using System.Drawing;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+using SuperWebSocket;
+using SuperSocket.Common;
+using SuperSocket.SocketBase;
+using SuperSocket.SocketBase.Config;
+using SuperSocket.SocketEngine;
+using SuperSocket.SocketBase.Logging;
+using System.IO;
+using System.Drawing.Imaging;
+using Microsoft.Win32;
+using System.Runtime.InteropServices;
+
+namespace BioWebServer
+{
+    public partial class Form1 : Form
+    {
+        public const int WM_DEVICECHANGE = 0x0219;
+        public const int DBT_DEVICEARRIVAL = 0x8000;
+        public const int DBT_DEVICEREMOVECOMPLETE = 0x8004;
+        public const int WM_SESSIONNEW = 1224; //0x0400 + 200;
+        public const int WM_SESSIONCLOSE = 1225; //0x0400 + 200;
+
+        private WebSocketServer mWebSocketServer;
+        private FPMessage mFPMessage;
+        private FPMMatchBuffer mFPMMatchBuffer;
+        private int refsize;
+        private int matsize;
+        private byte[] refdata = null;
+        private byte[] matdata = null;
+        private byte[] tp = null;
+        //private byte[] image = null;
+        private Boolean isclose = false;
+        private string mSessionID = "";
+
+        private Boolean IsOpen = false;
+
+        private byte[] rawimagedata = null;
+        private int rawimagesize = 0;
+        private byte[] wsqimagedata = null;
+        private int wsqimagesize = 0;
+        private byte[] isotpdata = null;
+        private int isotpsize = 0;
+        
+        [DllImport("User32.dll", EntryPoint = "SendMessage")]
+        private static extern int SendMessage(IntPtr hWnd, int msg, uint wParam, uint lParam);
+
+        [DllImport("User32.dll", EntryPoint = "SendMessage")]
+        private static extern int SendMessage(IntPtr hWnd, int msg, uint wParam, ref String lParam);
+
+        [DllImport("User32.dll", EntryPoint = "PostMessage")]
+        public static extern int PostMessage(IntPtr hWnd,int Msg,int wParam,int lParam);
+
+        public Form1()
+        {
+            InitializeComponent();
+
+            refsize = 0;
+            refdata = new byte[512];
+            matsize = 0;
+            matdata = new byte[512];
+
+            rawimagedata = new byte[256 * 360];
+            wsqimagedata = new byte[256 * 360];
+            isotpdata = new byte[378];
+
+            tp = new byte[256];
+        }
+
+        private void menuStrip1_ItemClicked(object sender, ToolStripItemClickedEventArgs e)
+        {
+
+        }
+
+        private void AppendStatus(String txt)
+        {
+            this.textBox1.AppendText(txt+"\n");
+        }
+
+        private void Form1_Load(object sender, EventArgs e)
+        {
+            this.Left = Screen.GetBounds(this).Width - this.Width - 5;
+            this.Top = Screen.GetBounds(this).Height - this.Height - 50;
+
+            mFPMessage = new FPMessage();
+            mFPMMatchBuffer = new FPMMatchBuffer();
+
+            this.Setup();
+            this.mWebSocketServer.Start();
+            //this.notifyIcon1.ShowBalloonTip(1000,"Fingerprint Web Server","Runing",ToolTipIcon.Info);
+
+            if(fpengine.OpenDevice(0, 0, 0) == 1)
+            {
+                if (fpengine.LinkDevice() == 1)
+                {
+                    AppendStatus("Fingerprint Device Ready!");
+                    //fpengine.EnrolFpChar();
+                    //timer1.Enabled = true;
+                    IsOpen = true;
+
+                    SetDefault();
+                }
+                else
+                {
+                    AppendStatus("Link Device Fail!");
+                }
+            }else
+            {
+                AppendStatus("Open Device Fail!");
+            }
+
+            AppendStatus("Fingerprint Server Ready!");            
+            timer2.Enabled = true;
+
+            //AppendStatus(Application.ExecutablePath);
+            FirstAutoRun(true);
+            CheckAutoRun(Application.ExecutablePath, true);
+        }
+
+        private void Form1_FormClosed(object sender, FormClosedEventArgs e)
+        {
+            //fpengine.CloseDevice();
+            this.mWebSocketServer.Stop();
+        }
+
+        protected void Setup(WebSocketServer websocketServer, Action<ServerConfig> configurator)
+        {
+            var rootConfig = new RootConfig { DisablePerformanceDataCollector = true };
+            websocketServer.NewSessionConnected += new SessionHandler<WebSocketSession>(mWebSocketServer_NewSessionConnected);
+            websocketServer.SessionClosed += new SessionHandler<WebSocketSession, SuperSocket.SocketBase.CloseReason>(mWebSocketServer_SessionClosed);
+            websocketServer.NewDataReceived += new SessionHandler<WebSocketSession, byte[]>(mWebSocketServer_NewDataReceived);
+
+            var config = new ServerConfig();
+            configurator(config);
+
+            var ret = websocketServer.Setup(rootConfig, config, null, null, new ConsoleLogFactory(), null, null);
+            
+            mWebSocketServer = websocketServer;
+        }
+
+        public virtual void Setup()
+        {
+            Setup(new WebSocketServer(), c =>
+            {
+                c.Name = "Fingerprint Server";
+                c.Port = 21187;
+                c.Ip = "127.0.0.1";
+                c.MaxConnectionNumber = 100;
+            });
+
+            mWebSocketServer.NewMessageReceived += new SessionHandler<WebSocketSession, string>(mWebSocketServer_NewMessageReceived);
+        }
+
+
+        void mWebSocketServer_NewMessageReceived(WebSocketSession session, string e)
+        {
+            Console.WriteLine("Server Message:" + e+"  "+ session.SessionID);
+            //session.Send(e);
+
+            mSessionID = session.SessionID;
+            try
+            {
+                if (e.Equals("enrol"))
+                {
+                    fpengine.EnrolFpChar();
+                }
+                else if (e.Equals("capture"))
+                {
+                    fpengine.GenFpChar();
+                }
+                else if (e.Equals("match"))
+                {
+
+                }
+                else
+                {
+                    FPMCommand fm = jsonhelper.parse<FPMCommand>(e);
+                    if (fm.cmd.Equals("match"))
+                    {
+                        try
+                        {
+                            if (fm.data1.Length > 100)
+                            {
+                                byte[] tp1 = Convert.FromBase64String(fm.data1);
+                                tp1.CopyTo(mFPMMatchBuffer.data1buf, 0);
+                                mFPMMatchBuffer.data1size = tp1.Length;
+                            }
+                            if (fm.data2.Length > 100)
+                            {
+                                byte[] tp2 = Convert.FromBase64String(fm.data2);
+                                tp2.CopyTo(mFPMMatchBuffer.data2buf, 0);
+                                mFPMMatchBuffer.data2size = tp2.Length;
+                            }
+                            int sc = fpengine.MatchTemplateOne(mFPMMatchBuffer.data2buf, mFPMMatchBuffer.data1buf, mFPMMatchBuffer.data1size);
+
+                            SendNetMessage(fpengine.FPM_MATCH, sc, null, null, null);
+                        }
+                        catch (Exception ex)
+                        {
+                        }
+                    }
+                    else if (fm.cmd.Equals("setdata"))
+                    {
+                        try
+                        {
+                            if (fm.data1.Length > 100)
+                            {
+                                byte[] tp1 = Convert.FromBase64String(fm.data1);
+                                tp1.CopyTo(mFPMMatchBuffer.data1buf, 0);
+                                mFPMMatchBuffer.data1size = tp1.Length;
+                            }
+                            if (fm.data2.Length > 100)
+                            {
+                                byte[] tp2 = Convert.FromBase64String(fm.data2);
+                                tp2.CopyTo(mFPMMatchBuffer.data2buf, 0);
+                                mFPMMatchBuffer.data2size = tp2.Length;
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                        }
+                    }
+                    else if (fm.cmd.Equals("enrol"))
+                    {
+                        fpengine.EnrolFpChar();
+                    }
+                    else if (fm.cmd.Equals("capture"))
+                    {
+                        fpengine.GenFpChar();
+                    }
+                    else if (fm.cmd.Equals("opendevice"))
+                    {
+                        ReOpenDevice();
+                    }
+                    else if (fm.cmd.Equals("wsqimage"))
+                    {
+                        fpengine.ImageToWsq(rawimagedata, 256, 288, 8, 500, 2.833755f, wsqimagedata, ref wsqimagesize);
+                        byte[] wsq = new byte[wsqimagesize];
+                        Array.Copy(wsqimagedata, 0, wsq, 0, wsqimagesize);
+                        SendNetMessage(fpengine.FPM_WSQIMAGE, 0, null, null, wsq);
+                    }
+                }
+            }
+            catch
+            {
+
+            }       
+        }
+
+        protected void mWebSocketServer_NewDataReceived(WebSocketSession session, byte[] e)
+        {            
+            Console.WriteLine("Server Data:" + e + "  " + session.SessionID);
+            //session.Send(e, 0, e.Length);
+        }
+        void mWebSocketServer_SessionClosed(WebSocketSession session, SuperSocket.SocketBase.CloseReason reason)
+        {
+            Console.WriteLine("{0:HH:MM:ss}  与客户端:{1}的会话被关闭 原因：{2}", DateTime.Now, session.Path, reason);
+                        
+            //String msg = String.Format("{0:HH:MM:ss}  与客户端:{1}的会话被关闭 原因：{2}", DateTime.Now, session.Path, reason);
+            //SendMessage(this.Handle, WM_SESSIONCLOSE, 0,1);
+        }
+
+        void mWebSocketServer_NewSessionConnected(WebSocketSession session)
+        {
+            Console.WriteLine("{0:HH:MM:ss}  与客户端:{1}创建新会话", DateTime.Now, session.Path);
+            
+            //String msg = String.Format("{0:HH:MM:ss}  与客户端:{1}创建新会话", DateTime.Now, session.Path);
+            //SendMessage(this.Handle, WM_SESSIONNEW, 1, 1);
+        }
+
+        private void SendNetMessage(int workmsg,int retmsg,byte[] data1,byte[] data2,byte [] image)
+        {
+            mFPMessage.workmsg = workmsg;
+            mFPMessage.retmsg = retmsg;
+            //mFPMessage.data1 = data1;
+            //mFPMessage.data2 = data2;
+            //mFPMessage.image = image;
+            if (data1 != null)
+                mFPMessage.data1 = Convert.ToBase64String(data1, 0, data1.Length);
+            else
+                mFPMessage.data1 = "null";
+            if (data2 != null)
+                mFPMessage.data2 = Convert.ToBase64String(data2, 0, data2.Length);
+            else
+                mFPMessage.data2 = "null";
+            if (image != null)
+                mFPMessage.image = Convert.ToBase64String(image, 0, image.Length);
+            else
+                mFPMessage.image = "null";
+            
+            String cmd="";
+            try
+            {
+                cmd = jsonhelper.stringify(mFPMessage);
+            }
+            catch
+            {
+                cmd = "error";
+            }
+
+            //广播
+            /*
+            foreach (var sendSession in mWebSocketServer.GetAllSessions())
+            {
+                sendSession.Send(cmd);
+            }
+            */
+            //指定
+            ///*
+            foreach (var sendSession in mWebSocketServer.GetAllSessions())
+            {
+                if (sendSession.SessionID.Equals(mSessionID))
+                {
+                    //sendSession.Send(jsonhelper.stringify(mFPMessage));
+                    sendSession.Send(cmd);
+                    break;
+                }
+            }
+            //*/
+        }
+                        
+
+        private void notifyIcon1_Click(object sender, EventArgs e)
+        {
+            if (this.Visible)
+                this.Hide();
+            else
+                this.Show();
+        }
+
+        private void Form1_FormClosing(object sender, FormClosingEventArgs e)
+        {
+            if (!isclose)
+            {
+                e.Cancel = true;
+                this.Hide();
+            }            
+        }
+
+        private void timer1_Tick(object sender, EventArgs e)
+        {
+            int wm = fpengine.GetWorkMsg();
+            int rm = fpengine.GetRetMsg();
+            switch (wm)
+            {
+                case fpengine.FPM_DEVICE:
+                    //AppendStatus("Not Open Reader");
+                    SendNetMessage(fpengine.FPM_DEVICE, 0, null, null, null);
+                    break;
+                case fpengine.FPM_PLACE:
+                    //AppendStatus("Please Plase Finger");
+                    SendNetMessage(fpengine.FPM_PLACE, 0, null, null, null);
+                    break;
+                case fpengine.FPM_LIFT:
+                    //AppendStatus("Please Lift Finger");
+                    SendNetMessage(fpengine.FPM_LIFT, 0, null, null, null);
+                    break;
+                case fpengine.FPM_ENROLL:
+                    {
+                        if (rm == 1)
+                        {
+                            //AppendStatus("Enrol Fingerprint Template Succeed");
+                            fpengine.GetFpCharByEnl(refdata, ref refsize);
+                            switch (fpengine.GetDataType(refdata))
+                            {
+                                case 1:                                    
+                                    fpengine.StdToIso(2, refdata, isotpdata);
+                                    SendNetMessage(fpengine.FPM_ENROLL, 1, refdata, isotpdata, null);
+                                    break;
+                                case 2:
+                                case 3:
+                                    fpengine.IsoToStd(2, refdata, tp);
+                                    fpengine.StdToIso(2, tp, isotpdata);
+                                    SendNetMessage(fpengine.FPM_ENROLL, 1, tp, isotpdata, null);
+                                    break;
+                            }
+                        }
+                        else
+                        {
+                            //AppendStatus("Enrol Fingerprint Template Fail");
+                            SendNetMessage(fpengine.FPM_ENROLL, 0, null, null, null);
+                        }
+                        //timer1.Enabled = false;
+                    }
+                    break;
+                case fpengine.FPM_GENCHAR:
+                    {
+                        if (rm == 1)
+                        {
+                            //AppendStatus("Capure Fingerprint Template Succeed");
+                            fpengine.GetFpCharByGen(matdata, ref matsize);
+                            switch (fpengine.GetDataType(matdata))
+                            {
+                                case 1:
+                                    fpengine.StdToIso(2, matdata, isotpdata);
+                                    SendNetMessage(fpengine.FPM_GENCHAR, 1, matdata, isotpdata, null);
+                                    break;
+                                case 2:
+                                case 3:
+                                    fpengine.IsoToStd(2, matdata, tp);
+                                    fpengine.StdToIso(2, tp, isotpdata);
+                                    SendNetMessage(fpengine.FPM_GENCHAR, 1, tp, isotpdata, null);
+                                    break;
+                            }                            
+                        }
+                        else
+                        {
+                            //AppendStatus("Capure Fingerprint Template Fail");
+                            SendNetMessage(fpengine.FPM_GENCHAR, 0, null, null, null);
+                        }
+                        //timer1.Enabled = false;
+                    }
+                    break;
+                case fpengine.FPM_NEWIMAGE:
+                    {
+                        //System.Drawing.Bitmap fingerbmp = new Bitmap(255, 288);
+                        /*
+                        Graphics g = Graphics.FromImage(fingerbmp);
+                        fpengine.DrawImage(g.GetHdc(), 0, 0);
+                        g.Dispose();
+                        pictureBoxFinger.Image = fingerbmp;
+                        */
+                        System.Drawing.Bitmap fingerbmp = new Bitmap(255, 288);
+                        Graphics g = Graphics.FromImage(fingerbmp);
+                        fpengine.DrawImage(g.GetHdc(), 0, 0);
+                        g.Dispose();
+
+                        MemoryStream ms = new MemoryStream();
+                        fingerbmp.Save(ms, ImageFormat.Png);
+                        ms.Position = 0;
+                        byte[] image = new byte[ms.Length];
+                        ms.Read(image, 0, Convert.ToInt32(ms.Length));
+                        ms.Flush();
+
+                        SendNetMessage(fpengine.FPM_NEWIMAGE, 0, null, null, image);
+
+                        fpengine.GetImage(rawimagedata, ref rawimagesize);
+                    }
+                    break;
+                case fpengine.FPM_TIMEOUT:
+                    {
+                        SendNetMessage(fpengine.FPM_TIMEOUT, 0, null, null, null);
+                        //AppendStatus("Time Out");
+                    }
+                    break;
+            }
+        }
+
+        private void exitToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            isclose = true;
+            this.Close();
+            //Application.Exit();
+        }
+
+        private void timer2_Tick(object sender, EventArgs e)
+        {
+            timer2.Enabled= false;
+            this.Hide();
+
+            //Application.ExecutablePath
+        }
+
+
+        public void FirstAutoRun(bool isCurrentUser)
+        {
+            RegistryKey reg = null;
+            try
+            {
+                String name = "Run";
+                if (isCurrentUser)
+                {
+                    reg = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\FGTIT\BioWebServer\", true);
+                    if (reg == null)
+                        reg = Registry.CurrentUser.CreateSubKey(@"SOFTWARE\FGTIT\BioWebServer\");
+                    if (reg.GetValue(name) == null)
+                    {
+                        SetAutoRun(Application.ExecutablePath, true, true);
+                        reg.SetValue(name, true);
+                    }
+                }
+                else
+                {
+                    reg = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\FGTIT\BioWebServer\", true);
+                    if (reg == null)
+                        reg = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\FGTIT\BioWebServer\");
+                    if (reg.GetValue(name) == null)
+                    {
+                        SetAutoRun(Application.ExecutablePath, true, false);
+                        reg.SetValue(name, true);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                throw new Exception(ex.ToString());
+            }
+            finally
+            {
+                if (reg != null)
+                    reg.Close();
+            }
+        }
+
+        public void CheckAutoRun(string fileName, bool isCurrentUser)
+        {
+            RegistryKey reg = null;
+            try
+            {
+                if (!System.IO.File.Exists(fileName))
+                    throw new Exception("Not File!");
+                String name = fileName.Substring(fileName.LastIndexOf(@"\") + 1);
+                if (isCurrentUser)
+                {
+                    reg = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", true);
+                    if (reg == null)
+                        reg = Registry.CurrentUser.CreateSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run");
+                    if (reg.GetValue(name) == null)
+                    {
+                        autoRunToolStripMenuItem.Checked = false;
+                    }
+                    else
+                    {
+                        autoRunToolStripMenuItem.Checked = true;
+                    }
+                }
+                else
+                {
+                    reg = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", true);
+                    if (reg == null)
+                        reg = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run");
+                    if (reg.GetValue(name) == null)
+                    {
+                        autoRunToolStripMenuItem.Checked = false;
+                    }
+                    else
+                    {
+                        autoRunToolStripMenuItem.Checked = true;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                throw new Exception(ex.ToString());
+            }
+            finally
+            {
+                if (reg != null)
+                    reg.Close();
+            }
+        }
+
+        public void SetAutoRun(string fileName, bool isAutoRun,bool isCurrentUser)
+        {
+            RegistryKey reg = null;
+            try
+            {
+                if (!System.IO.File.Exists(fileName))
+                    throw new Exception("Not File!");
+                String name = fileName.Substring(fileName.LastIndexOf(@"\") + 1);
+                if (isCurrentUser)
+                {
+                    reg = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", true);
+                    if (reg == null)
+                        reg = Registry.CurrentUser.CreateSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run");
+                    if (isAutoRun)
+                    {
+                        if(reg.GetValue(name)==null)
+                        {
+                            reg.SetValue(name, fileName);
+                        }
+                        else
+                        {
+                            if (!(reg.GetValue(name).Equals(fileName)))
+                                reg.SetValue(name, fileName);
+                        }                        
+                    }
+                    else
+                    {
+                        //reg.SetValue(name, false);
+                        reg.DeleteValue(name);
+                    }
+                }
+                else
+                {
+                    reg = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", true);
+                    if (reg == null)
+                        reg = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run");
+                    if (isAutoRun)
+                    {
+                        if (reg.GetValue(name) == null)
+                        {
+                            reg.SetValue(name, fileName);
+                        }
+                        else
+                        {
+                            if (!(reg.GetValue(name).Equals(fileName)))
+                                reg.SetValue(name, fileName);
+                        }
+                    }
+                    else
+                    {
+                        //reg.SetValue(name, false);
+                        reg.DeleteValue(name);
+                    }
+                }                
+            }
+            catch (Exception ex)
+            {
+                throw new Exception(ex.ToString());
+            }
+            finally
+            {
+                if (reg != null)
+                    reg.Close();
+            }
+
+        }
+
+        private void reopenDeviceToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            ReOpenDevice();
+        }
+
+        private void ReOpenDevice()
+        {
+            this.textBox1.Clear();
+            fpengine.CloseDevice();
+            if (fpengine.OpenDevice(0, 0, 0) == 1)
+            {
+                if (fpengine.LinkDevice() == 1)
+                {
+                    AppendStatus("Fingerprint Device Ready!");
+                    //fpengine.EnrolFpChar();
+                    //timer1.Enabled = true;
+                    IsOpen = true;
+                }
+                else
+                {
+                    AppendStatus("Link Device Fail!");
+                }
+            }
+            else
+            {
+                AppendStatus("Open Device Fail!");
+            }
+
+            AppendStatus("Fingerprint Server Ready!");
+        }
+
+        protected override void DefWndProc(ref System.Windows.Forms.Message m)
+        {
+            switch (m.Msg)
+            {
+                case WM_DEVICECHANGE:
+                    {
+                        timer3.Enabled= true;
+                    }
+                    break;
+                case WM_SESSIONNEW:
+                    {
+                        String msg = String.Format("{0:HH:MM:ss}  {1}", DateTime.Now, "New Session");
+                        AppendStatus(msg);
+                    }                    
+                    break;
+                case WM_SESSIONCLOSE:
+                    {
+                        String msg = String.Format("{0:HH:MM:ss}  {1}", DateTime.Now, "Close Session");
+                        AppendStatus(msg);
+                    }
+                    break;
+                default:
+                    base.DefWndProc(ref m);
+                    break;
+            }
+        }
+
+        private void closeDeviceToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            fpengine.CloseDevice();
+            IsOpen = false;
+            AppendStatus("Fingerprint Device Close!");
+        }
+
+        private void autoRunToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            if (autoRunToolStripMenuItem.Checked)
+            {
+                SetAutoRun(Application.ExecutablePath, false, true);
+                autoRunToolStripMenuItem.Checked = false;
+            }
+            else
+            {
+                SetAutoRun(Application.ExecutablePath, true, true);
+                autoRunToolStripMenuItem.Checked = true;
+            }
+        }
+
+        private void timer3_Tick(object sender, EventArgs e)
+        {
+            timer3.Enabled = false;
+
+            Boolean ishave = false;
+            if (USB.IsUsbDevice(0x2009, 0x7638))
+            {
+                ishave = true;
+            }
+            else if (USB.IsUsbDevice(0x2109, 0x7638))
+            {
+                ishave = true;
+            }
+            else if (USB.IsUsbDevice(0x2109, 0x7368))
+            {
+                ishave = true;
+            }
+            else if (USB.IsUsbDevice(0x0453, 0x9005))
+            {
+                ishave = true;
+            }
+            if (ishave)
+            {
+                if (!IsOpen)
+                {
+                    ReOpenDevice();
+                }
+            }
+            else
+            {
+                if (IsOpen)
+                {
+                    fpengine.CloseDevice();
+                    IsOpen = false;
+                    AppendStatus("Fingerprint Device Close!");
+                }
+            }
+        }
+
+        private void SetDefault()
+        {
+            int imgfmt = 1;
+            int tpfmt = 0;
+
+            fpengine.GetUpConfig(ref imgfmt, ref tpfmt);
+            tpfmt = 0;
+            fpengine.SetUpConfig(imgfmt, tpfmt);
+        }
+
+        private void deviceImageConfigToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            fpengine.CloseDevice();
+            IsOpen = false;
+            AppendStatus("Fingerprint Device Close!");
+
+            ReOpenDevice();
+
+            int imgfmt = 1;
+            int tpfmt = 0;
+
+            fpengine.GetUpConfig(ref imgfmt, ref tpfmt);
+
+            Form2 form2 = new Form2();
+            form2.setImageFormat(imgfmt);
+            if (form2.ShowDialog(this) == DialogResult.OK)
+            {
+                imgfmt = form2.getImageFormat();
+
+                tpfmt = 0;
+                fpengine.SetUpConfig(imgfmt, tpfmt);
+            }            
+        }
+    }
+}
