@@ -124,14 +124,17 @@ All tests used the x86 Release build, run unelevated, on Windows 11 with a `0483
 | `/generatecert` (elevated): exit 0, files + ACL created, root in LocalMachine\Root without private key | ✔ |
 | Clean build copies the SDK DLLs from `Native/` | ✔ |
 | Installer compiles with Inno Setup 6.7.3 (`BioWebServer-Setup.exe`, ~120 MB) | ✔ |
+| `BioWebServer-Setup.exe` over an existing 2017 installation: files replaced, uninstall entry created, existing valid certificate kept, .NET 4.8 step skipped (already present) | ✔ |
+| Installed server: ws + wss listening, reader ready, `capture`/`match` over ws and wss | ✔ |
+| Fingerprint capture with a real finger from the test page, and tray icon | ✔ (manual test) |
 
-**Not yet verified:** enrol/capture with a real finger through the upgraded build, a browser page over
-`wss://`, running `BioWebServer-Setup.exe` (install, .NET install on a machine without 4.8, uninstall
-removing the certificate).
+**Not yet verified:** installing on a machine without .NET 4.8 (the bundled .NET install path), a fresh
+install where the certificate is created by setup, and uninstall removing the certificate.
 
 ## Upgrading an existing installation
 
-1. Exit the running server (**File → Exit** in the status window).
+1. Exit the running server (**File → Exit** in the status window). Only one copy can run at a time:
+   if an old copy is still running, the new one started by setup exits immediately.
 2. Run `BioWebServer-Setup.exe` as administrator. It installs over `C:\Program Files (x86)\FGTIT\`,
    installs .NET 4.8 if needed and creates/trusts the certificate.
 3. Reboot if setup asks (only when .NET 4.8 was installed and needs it).

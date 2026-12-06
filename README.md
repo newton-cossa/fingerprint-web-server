@@ -257,6 +257,9 @@ e.g. `Start-Process .\BioWebServer.exe -RedirectStandardOutput out.txt`.
   start a capture. Add an `Origin` allow-list before deploying where untrusted sites are browsed.
 - **One active client:** replies go to the client that sent the last command; match buffers are
   shared between clients. Use one page/tab at a time.
+- **One operation at a time:** while a `capture`/`enrol` is waiting for a finger, a new `capture` gets
+  no new "place finger" message. Wait for the result (`workmsg` 5/6) or the timeout (`workmsg` 8)
+  before starting another. (Behaviour of the original SDK integration.)
 - WebSocket handlers and the device-polling timer call the SDK from different threads without a lock.
 - `wsqimage` assumes a 256×288 image regardless of the configured image format.
 - Logging goes to stdout only (not to a file).
