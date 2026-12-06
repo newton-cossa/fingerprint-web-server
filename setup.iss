@@ -63,13 +63,13 @@ Type: files; Name: "{app}\BioWebServer.vshost.exe.manifest"
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
-Name: "{group}\{#MyAppTest}"; Filename: "{app}\Test\test.html"
+Name: "{group}\{#MyAppTest}"; Filename: "{#MyAppTestTarget}"
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Parameters: "/generatecert"; WorkingDir: "{app}"; Flags: runhidden waituntilterminated; StatusMsg: "Creating local TLS certificate for wss://..."
 
 Filename: "{app}\{#MyAppExeName}";WorkingDir:{app}; Description: "Run Server";Flags: nowait postinstall skipifsilent
-Filename: "{app}\Test\test.html";WorkingDir:{app}\test; Description: "View Test";Flags: nowait postinstall skipifsilent shellexec
+Filename: "{#MyAppTestTarget}"; Description: "View Test"; Flags: nowait postinstall skipifsilent shellexec
 
 [UninstallRun]
 Filename: "{app}\{#MyAppExeName}"; Parameters: "/removecert"; WorkingDir: "{app}"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveTlsCert"

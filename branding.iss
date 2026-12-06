@@ -5,5 +5,8 @@
 #define MyAppTest "Fingerprint Web Test"
 #define MyAppPublisher "FGTIT"
 #define MyAppURL "http://www.fgtit.com"
+; What the Start menu test shortcut and the "View Test" finish-page option open: a file in {app}
+; or a web page URL (an online test page served over https uses wss://localhost:21188/fps).
+#define MyAppTestTarget "{app}\Test\test.html"
 ; Install folder under Program Files (x86). Upgrades keep the folder of the existing installation.
 #define MyAppDir "FGTIT"

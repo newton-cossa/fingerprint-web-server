@@ -260,7 +260,7 @@ A branded build only needs these files replaced; no code changes:
 | `BioWebServer/Properties/BrandingInfo.cs` | Company, product and copyright in the exe's version info; status-window footer text |
 | `BioWebServer/Res/main.ico` | Tray and window icon (embedded at build time) |
 | `BioWebServer/app.ico` | Executable icon (Explorer, Start menu) |
-| `branding.iss` | Installer: app name, publisher, URL, install folder (UTF-8 with BOM) |
+| `branding.iss` | Installer: app name, publisher, URL, install folder, and what the test shortcut opens (local `test.html` or an online test page URL) (UTF-8 with BOM) |
 | `WizardImage.bmp` (164×314), `WizardSmallImage.bmp` (55×55) | Installer wizard images |
 
 Keep the `AppId` in `setup.iss` unchanged if an edition should upgrade existing installations in place.
