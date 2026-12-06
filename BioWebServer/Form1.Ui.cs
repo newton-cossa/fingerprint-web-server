@@ -185,7 +185,10 @@ namespace BioWebServer
         {
             AppendStatus(L.T("LogRestarting"));
             // The new instance waits (/restart) until this one has exited and released ports and reader.
-            Process.Start(new ProcessStartInfo(Application.ExecutablePath, "/restart") { UseShellExecute = false });
+            // UseShellExecute = true: CreateProcess with UseShellExecute = false lets the child inherit this
+            // process's socket handles, so the old listeners would stay open (unanswered) in the new
+            // instance and it could not bind the ports ("port in use").
+            Process.Start(new ProcessStartInfo(Application.ExecutablePath, "/restart") { UseShellExecute = true });
             isclose = true;
             Close();
         }

@@ -105,6 +105,9 @@ return exit codes (0/1) and print to the console when started from one.
   blocks the SDK's raw access to the reader (a CD-ROM device) as "Protected memory access blocked".
   Only that executable path is allowed; failures (no Defender, policy-managed) are logged, not fatal.
   When the device cannot be opened, the log now also points to this cause.
+- **Restart** starts the new instance through the shell (`UseShellExecute = true`). Started with
+  `UseShellExecute = false` it inherited the old instance's listening sockets, so after a restart the ports
+  stayed bound but unanswered and the new instance reported "port in use" (both shown as closed).
 - No longer installs `BioWebServer.pdb` and the Visual Studio hosting files (`BioWebServer.vshost.*`),
   and removes copies left by earlier installers (`[InstallDelete]`).
 - Compiles without warnings on Inno Setup 6.7: `{pf}` → `{commonpf32}` (same folder, the app is 32-bit);
