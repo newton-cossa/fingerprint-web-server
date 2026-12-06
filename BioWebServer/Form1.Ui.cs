@@ -33,6 +33,9 @@ namespace BioWebServer
             Font = new Font("Segoe UI", 9F);
             ClientSize = new Size(440, 540);
 
+            // The designer also sets the same image as BackgroundImage (tiled at 128 px): with the
+            // smaller zoomed Image on top the two overlapped into a cropped, doubled fingerprint.
+            pictureBox1.BackgroundImage = null;
             pictureBox1.SizeMode = PictureBoxSizeMode.Zoom;
             pictureBox1.Location = new Point(12, 36);
             pictureBox1.Size = new Size(96, 96);
