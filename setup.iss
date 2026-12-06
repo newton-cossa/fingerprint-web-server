@@ -40,10 +40,6 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: ".\BioWebServer\bin\x86\Release\BioWebServer.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: ".\BioWebServer\bin\x86\Release\BioWebServer.exe.config"; DestDir: "{app}"; Flags: ignoreversion
-Source: ".\BioWebServer\bin\x86\Release\BioWebServer.pdb"; DestDir: "{app}"; Flags: ignoreversion
-Source: ".\BioWebServer\bin\x86\Release\BioWebServer.vshost.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: ".\BioWebServer\bin\x86\Release\BioWebServer.vshost.exe.config"; DestDir: "{app}"; Flags: ignoreversion
-;Source: ".\BioWebServer\bin\x86\Release\BioWebServer.vshost.exe.manifest"; DestDir: "{app}"; Flags: ignoreversion
 Source: ".\BioWebServer\bin\x86\Release\fpcore32.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: ".\BioWebServer\bin\x86\Release\nbis32.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: ".\BioWebServer\bin\x86\Release\fpengine.dll"; DestDir: "{app}"; Flags: ignoreversion
@@ -64,6 +60,13 @@ Source: ".\Test\jquery-1.3.2.min.js"; DestDir: "{app}\test"; Flags: ignoreversio
 Source: ".\{#DotNetInstaller}"; Flags: dontcopy
 #endif
 ; 注意: 不要在任何共享系统文件上使用“Flags: ignoreversion”
+
+[InstallDelete]
+; Debug / Visual Studio hosting files shipped by earlier installers; not needed at runtime.
+Type: files; Name: "{app}\BioWebServer.pdb"
+Type: files; Name: "{app}\BioWebServer.vshost.exe"
+Type: files; Name: "{app}\BioWebServer.vshost.exe.config"
+Type: files; Name: "{app}\BioWebServer.vshost.exe.manifest"
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

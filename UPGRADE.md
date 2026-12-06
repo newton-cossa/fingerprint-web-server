@@ -100,6 +100,8 @@ return exit codes (0/1) and print to the console when started from one.
 - .NET is installed in `PrepareToInstall`, before any file is copied: progress UI in normal installs,
   silent with `/VERYSILENT`; exit codes 3010/1641 request a reboot at the end; other failures stop setup.
 - Runs `BioWebServer.exe /generatecert` after copying files and `/removecert` on uninstall.
+- No longer installs `BioWebServer.pdb` and the Visual Studio hosting files (`BioWebServer.vshost.*`),
+  and removes copies left by earlier installers (`[InstallDelete]`).
 - Output renamed from `setup.exe` to `BioWebServer-Setup.exe`: Windows applies a compatibility shim to
   executables named `setup.exe` that loads DLLs (e.g. `version.dll`) from the installer's folder, which
   could be hijacked by a DLL placed next to the downloaded installer.
