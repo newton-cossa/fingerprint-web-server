@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Runtime.InteropServices;
@@ -138,5 +138,6 @@ namespace BioWebServer
 
         public const int FPM_MATCH = 0x09;
         public const int FPM_WSQIMAGE = 0x0A;
+        public const int FPM_STATUS = 0x0B;         //Reader status (reply to "status"): retmsg 1 ready, 2 connected but not open, 0 not connected
     }
 }

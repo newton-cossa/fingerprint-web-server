@@ -205,6 +205,7 @@ most recent command.
 | `match` | Match buffer 1 against buffer 2 (optionally setting them first, as `setdata`) | as `setdata` |
 | `wsqimage` | Return the last captured image as WSQ | — |
 | `opendevice` | Close and reopen the reader | — |
+| `status` | Ask for the reader state (answered with `workmsg` 11 to this page only; safe to poll, e.g. every few seconds, also during an enrol/capture) | — |
 
 The bare strings `enrol` and `capture` are also accepted.
 
@@ -224,6 +225,7 @@ the string `"null"`.
 | 8 | Timeout (no finger within ~10 s) | — |
 | 9 | Match result | `retmsg` = score |
 | 10 | WSQ image | `image` = WSQ (base64) |
+| 11 | Reader state (reply to `status`) | `retmsg` 1 = open and ready, 2 = connected but not open (e.g. closed from the tray), 0 = not connected. Servers before this version do not answer `status`. |
 
 ---
 

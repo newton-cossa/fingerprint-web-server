@@ -108,6 +108,10 @@ return exit codes (0/1) and print to the console when started from one.
 - **Restart** starts the new instance through the shell (`UseShellExecute = true`). Started with
   `UseShellExecute = false` it inherited the old instance's listening sockets, so after a restart the ports
   stayed bound but unanswered and the new instance reported "port in use" (both shown as closed).
+- New `status` command (reply `workmsg` 11, `retmsg` 1 ready / 2 connected but not open / 0 not
+  connected), so a page can show the reader state before starting an operation. It answers only the
+  asking page and does not redirect enrol/capture results. `opendevice` now reopens the reader on the UI
+  thread, as the Device menu does.
 - No longer installs `BioWebServer.pdb` and the Visual Studio hosting files (`BioWebServer.vshost.*`),
   and removes copies left by earlier installers (`[InstallDelete]`).
 - Compiles without warnings on Inno Setup 6.7: `{pf}` → `{commonpf32}` (same folder, the app is 32-bit);

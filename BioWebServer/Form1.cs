@@ -278,6 +278,14 @@ namespace BioWebServer
             if (!mOriginPolicy.IsAllowed(session.Origin))
                 return;
 
+            // "status" is answered to the asking page only and does not take over the session that
+            // receives the results of a running enrol/capture (mSessionID), so pages may poll it.
+            if (e.IndexOf("\"status\"", StringComparison.Ordinal) >= 0)
+            {
+                SendStatus(session);
+                return;
+            }
+
             mSessionID = session.SessionID;
             try
             {
@@ -351,7 +359,8 @@ namespace BioWebServer
                     }
                     else if (fm.cmd.Equals("opendevice"))
                     {
-                        ReOpenDevice();
+                        // on the UI thread, like Device → Reopen device (the SDK reports to the window)
+                        BeginInvoke((Action)ReOpenDevice);
                     }
                     else if (fm.cmd.Equals("wsqimage"))
                     {
@@ -398,6 +407,24 @@ namespace BioWebServer
             //SendMessage(this.Handle, WM_SESSIONNEW, 1, 1);
         }
 
+        /// <summary>Reader status for one page: FPM_STATUS, retmsg 1 ready, 2 connected but not open, 0 not connected.</summary>
+        private void SendStatus(WebSocketSession session)
+        {
+            var msg = new FPMessage
+            {
+                workmsg = fpengine.FPM_STATUS,
+                retmsg = IsOpen ? 1 : mReaderPresent ? 2 : 0,
+                data1 = "null", data2 = "null", image = "null",
+            };
+            try
+            {
+                if (session.Connected)
+                    session.Send(jsonhelper.stringify(msg));
+            }
+            catch
+            {
+            }
+        }
         private void SendNetMessage(int workmsg,int retmsg,byte[] data1,byte[] data2,byte [] image)
         {
             if (mWebSocketServer == null || mWebSocketServer.State != ServerState.Running)
