@@ -102,6 +102,9 @@ return exit codes (0/1) and print to the console when started from one.
 - Runs `BioWebServer.exe /generatecert` after copying files and `/removecert` on uninstall.
 - No longer installs `BioWebServer.pdb` and the Visual Studio hosting files (`BioWebServer.vshost.*`),
   and removes copies left by earlier installers (`[InstallDelete]`).
+- Compiles without warnings on Inno Setup 6.7: `{pf}` → `{commonpf32}` (same folder, the app is 32-bit);
+  removed the desktop-icon task, which could never be shown on supported Windows versions; removed the
+  `CasPol.exe` steps (Code Access Security policy is not used by .NET 4+); removed an unused variable.
 - Output renamed from `setup.exe` to `BioWebServer-Setup.exe`: Windows applies a compatibility shim to
   executables named `setup.exe` that loads DLLs (e.g. `version.dll`) from the installer's folder, which
   could be hijacked by a DLL placed next to the downloaded installer.
@@ -150,6 +153,3 @@ version.
 
 - **Security:** add an `Origin` allow-list for WebSocket connections; keep per-client state instead of
   replying to the last sender and sharing match buffers; serialise SDK calls across threads.
-- Remaining installer warnings from the original script: `{pf}` → `{commonpf}`, unreachable
-  `OnlyBelowVersion: 0,6.1` on the desktop-icon task, `[UninstallRun]` CasPol entry without
-  `RunOnceId` (CasPol has no effect on .NET 4 and can be removed).

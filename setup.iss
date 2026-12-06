@@ -21,7 +21,7 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}
-DefaultDirName={pf}\{#MyAppDir}
+DefaultDirName={commonpf32}\{#MyAppDir}
 DefaultGroupName={#MyAppName}
 OutputDir=.\
 Compression=none
@@ -33,9 +33,6 @@ OutputBaseFilename=BioWebServer-Setup
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
-
-[Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked; OnlyBelowVersion: 0,6.1
 
 [Files]
 Source: ".\BioWebServer\bin\x86\Release\BioWebServer.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -71,19 +68,14 @@ Type: files; Name: "{app}\BioWebServer.vshost.exe.manifest"
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{group}\{#MyAppTest}"; Filename: "{app}\Test\test.html"
-;Name: "{commondesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
-;Name: "{commondesktop}\{#MyAppTest}"; Filename: "{app}\Test\test.html"; Tasks: desktopicon
 
 [Run]
-Filename: {win}\Microsoft.NET\Framework\v4.0.30319\CasPol.exe; Parameters: "-q -machine -remgroup ""{#MyAppName}"""; WorkingDir: {tmp}; Flags: skipifdoesntexist runhidden; StatusMsg: "Setting Program Access Permissions..."
-Filename: {win}\Microsoft.NET\Framework\v4.0.30319\CasPol.exe; Parameters: "-q -machine -addgroup 1.2 -url ""file://{app}/*"" FullTrust -name ""{#MyAppName}"""; WorkingDir: {tmp}; Flags: skipifdoesntexist runhidden; StatusMsg: "Setting Program Access Permissions..."
 Filename: "{app}\{#MyAppExeName}"; Parameters: "/generatecert"; WorkingDir: "{app}"; Flags: runhidden waituntilterminated; StatusMsg: "Creating local TLS certificate for wss://..."
 
 Filename: "{app}\{#MyAppExeName}";WorkingDir:{app}; Description: "Run Server";Flags: nowait postinstall skipifsilent
 Filename: "{app}\Test\test.html";WorkingDir:{app}\test; Description: "View Test";Flags: nowait postinstall skipifsilent shellexec
 
 [UninstallRun]
-Filename: {win}\Microsoft.NET\Framework\v4.0.30319\CasPol.exe; Parameters: "-q -machine -remgroup ""{#MyAppName}"""; Flags: skipifdoesntexist runhidden;
 Filename: "{app}\{#MyAppExeName}"; Parameters: "/removecert"; WorkingDir: "{app}"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveTlsCert"
 
 [code]
@@ -144,8 +136,6 @@ end;
 
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-var
-  ErrorCode: Integer;
 begin
   case CurUninstallStep of
     usUninstall:
